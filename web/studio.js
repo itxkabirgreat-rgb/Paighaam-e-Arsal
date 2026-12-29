@@ -21,7 +21,7 @@
    <div id="space"><div class="mist"></div><canvas id="curtains"></canvas><div class="streaks" aria-hidden="true"><i></i><i></i><i></i></div><canvas id="stars"></canvas><div id="dust" aria-hidden="true"></div></div>
    <div class="sceneTop">
     <div class="sceneTitle"><div id="sceneName"></div><div id="counts"></div></div>
-    <div class="sceneActions"><button class="btn" id="connect" aria-label="Connect" title="Connect devices">${icon('link')}Connect</button><button id="newDevice" aria-label="Add device" title="Add device" class="primary">${icon('plus')}Add device</button></div>
+    <div class="sceneActions">${tool('saved','bookmark','Saved networks')}<button class="btn" id="connect" aria-label="Connect" title="Connect devices">${icon('link')}Connect</button><button id="newDevice" aria-label="Add device" title="Add device" class="primary">${icon('plus')}Add device</button></div>
    </div>
    <div id="miniBar" hidden><strong id="miniTitle"></strong><button id="quickRun" class="primary"></button>${tool('quickStep','next','Forward one step')}</div>
    <div id="sceneBadge" hidden></div>
@@ -449,6 +449,10 @@
    chip:id=>chip(byId(id)),endLesson:()=>{lesson=0;lessonView();$('#feedback').hidden=true}
  });
  $('#settingsBar').onclick=()=>$('#modeNote').click();
+ $('#saved').onclick=()=>networkShelf(model,g=>{
+   cancelFlight();show.edit();lesson=0;setZoom(1,true);
+   changed('Loaded saved network',()=>model=g);
+ });
  $('#stage').classList.add('boot');
  const finishEntry=()=>$('#stage').classList.remove('boot');
  setTimeout(finishEntry,1650);

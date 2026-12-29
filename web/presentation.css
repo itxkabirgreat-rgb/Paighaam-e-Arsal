@@ -118,6 +118,14 @@ body:not(.liteMode) #pathChips .keycap{animation:popChip .32s ease-out}
 .sendGroup #dispatch{margin:0;flex:1;border-radius:12px}
 .pace{font:600 15px var(--type);width:46px;border:1px solid #ffffff24;border-radius:11px;background:#ffffff06;color:#dddff7}
 .pace:hover{border-color:var(--hi)}
+#saveForm input{flex:1}
+.shelfList{margin-top:14px;max-height:45vh;overflow-y:auto}
+.shelfRow{display:flex;align-items:center;border-top:1px solid var(--line);gap:9px}
+.openSave{flex:1;justify-content:flex-start;gap:13px;padding:12px 0;text-align:left}
+.openSave>span{flex:1;overflow-wrap:anywhere}
+.openSave small{display:block;color:var(--m);font-weight:500}
+.openSave i{color:var(--hi)}
+.openSave:hover{color:var(--hi)}
 
 /* The presentation controls replace the inspector while a view is active. */
 #inspector.exploring>:not(#deck){display:none}

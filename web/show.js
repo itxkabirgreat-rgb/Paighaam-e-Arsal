@@ -313,6 +313,50 @@ function presentation(api){
     faultHint:()=>api.notify('Return to Build to edit the network during a drill.')};
 }
 
+function networkShelf(graph,load){
+  const key='paighaam.shelf.1';
+  let entries=[],storage=true;
+  try{
+    const value=JSON.parse(localStorage.getItem(key)||'[]');
+    if(Array.isArray(value))entries=value;
+  }catch{storage=false}
+  function persist(next){
+    try{localStorage.setItem(key,JSON.stringify(next));entries=next;return true}
+    catch{toast('Storage unavailable. Try the local Python app.');return false}
+  }
+  function refresh(){
+    modal('Saved networks',`<p id="shelfHint">${storage?'Save up to eight diagrams in this browser on this device.':'Browser storage is unavailable here. Try the local Python app.'}</p>
+      <form id="saveForm" class="line mt"><input id="savedName" aria-label="Network name" placeholder="Name this network" autocomplete="off" required maxlength="32">
+      <button class="primary" type="submit" ${entries.length>=8||!storage?'disabled':''}>${icon('bookmark')}Save</button></form>
+      <div class="shelfList">${entries.map(({name,graph:g},i)=>`<div class="shelfRow">
+        <button class="openSave" data-load="${i}">${icon('simulator')}<span>${esc(name)}<small>${g.nodes.length} devices · ${g.edges.length} links · ${g.start} → ${g.end}</small></span>${icon('arrow')}</button>
+        <button class="square negative" aria-label="Delete ${esc(name)}" data-erase="${i}">${icon('trash')}</button></div>`).join('')}</div>
+        ${entries.length>=8?'<p>Delete a saved copy to free up a space.</p>':''}`);
+    $('#saveForm').onsubmit=e=>{
+      e.preventDefault();
+      const name=$('#savedName').value.trim();
+      if(!name||entries.some(o=>o.name.toLowerCase()===name.toLowerCase())){
+        $('#shelfHint').textContent='Choose a different, non-empty name.';return;
+      }
+      if(storage&&entries.length<8&&persist([{name,graph:copy(graph)},...entries])){
+        refresh();$('#shelfHint').textContent='Saved “'+name+'” in this browser.';
+      }
+    };
+    all('[data-load]').forEach(b=>b.onclick=()=>{
+      const entry=entries[+b.dataset.load];
+      $('#popup').close();load(copy(entry.graph));toast('Opened “'+entry.name+'”');
+    });
+    all('[data-erase]').forEach(b=>b.onclick=()=>{
+      const i=+b.dataset.erase;
+      modal('Delete saved network?',`<p>Remove “${esc(entries[i].name)}” from this browser? The open diagram will stay as it is.</p>
+        <div class="line mt"><button class="btn" id="cancelDelete">Cancel</button><button class="btn negative" id="eraseSave">Delete saved copy</button></div>`);
+      $('#cancelDelete').onclick=refresh;
+      $('#eraseSave').onclick=()=>{if(persist(entries.filter((_,j)=>i!==j)))refresh()};
+    });
+  }
+  refresh();
+}
+
 // The light curtains are rasterized once per screen size. Only their composite
 // layer moves, keeping the packet animation independent of background detail.
 function drawSky(canvas){
