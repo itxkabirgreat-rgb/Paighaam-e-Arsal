@@ -5,6 +5,7 @@ const T = require('../web/topology.js');
 const X = require('../web/experiments.js');
 
 const mesh = T.sample();
+const original = JSON.stringify(mesh);
 const {frames,result} = X.walk(mesh);
 assert.equal(frames.map(v=>v.node).join(''),'ABCEDFG');
 assert.equal(frames[0].dist.G, Infinity);
@@ -21,9 +22,17 @@ assert.equal(X.locate(race,2).from,'B');
 assert.equal(X.locate(race,3.5).t,.5);
 assert.equal(X.locate(race,7).t,1);
 assert.equal(X.locate(race,11).t,1);
+const practice = X.drill(mesh,result);
+assert.equal(practice.fault,'B');
+assert.equal(practice.disrupted.nodes[1].on,false);
+assert.equal(practice.backup.delay,11);
+assert.equal(X.drill(mesh,result,'B-E').backup.delay,11);
+assert.equal(JSON.stringify(mesh),original);
 
 const pair = T.sample('two');
+assert.equal(X.drill(pair,X.walk(pair).result),null);
 T.join(pair,'A','B',999);
+assert.equal(X.drill(pair,X.walk(pair).result).backup.delay,null);
 assert.equal(X.alternative(pair,X.walk(pair).result),null);
 const triangle = T.sample('relay');
 triangle.edges[2].delay = 5;

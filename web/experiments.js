@@ -30,6 +30,14 @@ const Experiments = (engine => {
     });
     return {frames,result};
   }
+  function drill(g,primary,requested,bf=false){
+    const targets=[...primary.path.slice(1,-1),...links(primary.path)];
+    if(!targets.length)return null;
+    const fault=targets.includes(requested)?requested:targets[0];
+    const disrupted=disabled(g,fault);
+    const backup=shortest(disrupted,bf);
+    return {targets,fault,disrupted,backup};
+  }
   function legs(g,route){
     const cost=new Map(g.edges.map(e=>[key(e.a,e.b),e.delay]));
     let start=0;
@@ -45,6 +53,6 @@ const Experiments = (engine => {
     if(!part)return null;
     return {...part,t:Math.max(0,Math.min(1,(elapsed-part.start)/part.duration))};
   }
-  return {links,alternative,walk,legs,locate};
+  return {links,alternative,walk,drill,legs,locate};
 })(typeof module!=='undefined'?require('./engine.js'):Engine);
 if(typeof module!=='undefined')module.exports=Experiments;
