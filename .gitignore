@@ -1,0 +1,16 @@
+.venv/
+venv/
+.idea/
+*.iml
+.gradle/
+.kotlin/
+build/
+local.properties
+*.apk
+*.jks
+*.keystore
+__pycache__/
+*.py[cod]
+.DS_Store
+*.log
+.env

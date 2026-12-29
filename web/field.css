@@ -1,0 +1,42 @@
+.fieldLayout{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(312px,1fr);gap:18px;align-items:start}
+.modebar{margin-bottom:18px;gap:12px;flex-wrap:wrap}
+.switcher{display:flex;padding:4px;background:var(--inset);border:1px solid var(--line);border-radius:14px}
+.switcher button{border-radius:10px;color:var(--m);padding:8px 14px}
+.switcher [aria-pressed=true]{color:var(--hi);background:rgba(var(--r),.21)}
+#connection{font-size:14px;color:var(--m)}
+.searchbar{display:flex;align-items:center;gap:18px;margin-bottom:18px;padding:14px 20px;flex-wrap:wrap}
+.searchbar label:not(.check){flex:1;min-width:135px}
+.searchbar input{margin:2px 0}
+.searchbar #scan{align-self:flex-end;margin-bottom:6px}
+#problems{margin-bottom:16px;color:var(--gold);border-radius:13px;padding:12px 18px;border:1px solid #ffbb5529;background:#ffbb550c}
+.world.fieldSky{height:clamp(386px,44vh,590px)}
+#circuit{position:absolute;inset:5% 3% 10%}
+#circuit .pod{width:83px;height:78px}
+#circuit .nameplate{pointer-events:auto;background:#0d1029;white-space:nowrap;left:50%;transform:translateX(-50%)}
+#circuit .nameplate:hover{border-color:var(--hi)}
+#circuit .off .nameplate{color:var(--bad)}
+#fieldBadge,.keyLinks,.score{display:flex;align-items:center;gap:7px;position:absolute;border-radius:10px;color:var(--t);background:#0d1029e8;border:1px solid #ffffff28;padding:6px 12px;font-size:13px;font-weight:650;pointer-events:none}
+#fieldBadge{top:15px;left:16px;color:var(--hi)}
+.keyLinks{left:15px;bottom:13px;gap:6px}
+.keyLinks i svg,.score i svg{width:15px;height:15px}
+.score{transform:translate(-50%,-50%);padding:4px 9px;gap:5px}
+.score.ok{color:var(--ok);background:#0b2733;border-color:#4bf3dc61}
+.score.negative{color:var(--bad)}
+#rationale{padding:0 22px 18px;color:var(--m);font-size:14px;overflow-wrap:anywhere}
+.phoneRow{gap:12px;padding-block:14px}
+.phoneRow b{background:rgba(var(--r),.15);width:36px;height:36px;font:700 18px var(--type);display:grid;place-items:center;border-radius:12px;color:var(--hi);flex-shrink:0}
+.phoneRow span{flex:1}.phoneRow small,.receipt small{display:block;margin-top:4px;font-weight:500}
+#toggles button{flex-grow:1}
+.receipt{padding:10px 0;border-top:1px solid var(--line)}
+.sendBox details{padding:10px 0;font-size:14px}
+.sendBox .line button{flex:1}
+.sendBox #ctrl{gap:12px}
+.sendBox .two{gap:8px;grid-template-columns:1fr 1.18fr}
+.sendBox select{padding-inline:8px;font-size:14px}
+.sendBox #dispatchStatus{font-size:14px}
+@media(max-width:1160px){.fieldLayout{grid-template-columns:minmax(0,1fr) 315px}#circuit .pod{width:72px;height:68px}#circuit .nameplate{font-size:12px;gap:4px;padding:4px 6px}.keyLinks{font-size:12px;padding:4px}}
+@media(max-width:875px){.fieldLayout{grid-template-columns:1fr}.searchbar{gap:10px}.modebar{gap:8px}}
+@media(max-width:560px){.world.fieldSky{height:363px}.fieldLayout{gap:12px}#fieldBadge{left:9px;top:10px;font-size:11px;padding:5px 7px}#connection{font-size:12px}#circuit .pod{width:59px;height:55px}#circuit{inset:6% 1% 12%}.score{gap:2px;font-size:12px;padding:4px 6px}.keyLinks{bottom:6px;left:6px;border:0;background:none}.mapHeader{padding:12px 14px}#rationale{padding:0 14px 16px}#toggles .btn{min-width:45%}#circuit .nameplate{gap:3px;font-size:11px}.phoneRow b{width:27px;height:29px}.phoneRow{gap:9px}.searchbar label:not(.check){min-width:115px}}
+
+
+.phoneControls{margin-top:10px;flex-wrap:wrap}.phoneControls .btn{flex:1;min-width:128px}.phoneControls .btn i{color:var(--hi)}

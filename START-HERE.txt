@@ -1,0 +1,43 @@
+PAIGHAAM-E-ARSAL  /  NETWORK LAB
+
+QUICK DEMO  /  No setup needed
+
+Extract the ZIP. Double-click Start-Simulator.html and open Guided build.
+Add phone H. Connect it to A with weight 1, then to G with weight 2.
+The new route A -> H -> G costs 3. Disconnect H and click Send packet.
+A -> B -> E -> G costs 7. Check Event log to see the change.
+
+Click a weight to edit it. Drag a device to move it. Select a device
+to give a reason when disconnecting. The simulator supports 16 devices.
+Open All tools for Mesh routing, Hybrid relay and the other diagrams.
+Read docs/DEMO.md for the one-minute presentation.
+
+REAL MESSAGES  /  Windows 11 + two Android phones
+
+1  Right-click the ZIP and choose Extract All. Open the extracted folder.
+   While online, double-click Start-Paighaam.bat. Python 3.11+ is needed.
+   Keep the terminal open. In the browser click Device map > My phones.
+
+2  On BOTH phones open install/Paighaam-Phase2.apk and install Paighaam Mesh.
+   Turn on Bluetooth on all three devices. Keep both apps in front.
+   Leave the optional text key blank. Use a sample message.
+
+3  C: Keep Wi-Fi on. Choose C, tap Start mesh as C and allow Nearby devices.
+   B: Turn Wi-Fi off. Choose B, replace the eight digits with C's code,
+      tap Start mesh as B and allow Nearby devices. Wait for B to show C.
+
+4  A: Turn laptop Wi-Fi off after setup. If on a video call, keep it on.
+   Enter the same code on the laptop, click Scan, choose Phone C and Via B.
+   Send "Hello from A". Look for A -> B -> C and compare the last six
+   ID characters on C and the laptop. B should show forwarding to C.
+
+5  Join A to C's private Wi-Fi, choose Automatic, Scan again and send a
+   different message. Direct LAN should win if A can reach C on that LAN.
+   If needed, type the Wi-Fi IP shown by C into C's LAN IP field.
+
+To rehearse the real-phone steps, open Device map > Simulation.
+Try Direct BLE, B at 10%, then Laptop Wi-Fi. Click Compare paths.
+Use Disconnect B, choose a reason, then look at Connection log.
+
+Read README.md for troubleshooting.
+If you cloned the source, build the APK as explained in README.md.
