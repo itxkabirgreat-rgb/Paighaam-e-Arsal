@@ -1,0 +1,38 @@
+/* A shared accent palette and lightweight scene transitions. */
+html[data-theme=gradient]{
+ --r:112,125,255;--v:#96a4ff;--hi:#adbaff;--deep:#5d47ec;--side:#0c1225;--bg:#060a17;
+ --inset:#0a1023;--card:#131a32;--m:#a6b1cb;--cool:#41f6d8;--sky:0deg
+}
+.colors [data-theme-btn=red]{background:linear-gradient(145deg,#ffb08e,#ff244d)}
+.colors [data-theme-btn=gradient],html[data-theme=gradient] #palette span{background:linear-gradient(135deg,#47ffe1 5%,#527cfa 48%,#d588fd 88%)}
+#appearance{width:255px}
+#side{background:linear-gradient(100deg,rgba(var(--r),.065),transparent 26%,transparent 77%,rgba(var(--r),.04)),var(--side)}
+#side .logo img{filter:drop-shadow(0 0 10px #955cff55)}
+:root{--sun:#ffc56c;--glaze:linear-gradient(122deg,#edfaff0e,#cbdcff02);--glass:#0d1027dc}
+#editor{background:#050819}
+#stage{--pad:clamp(20px,2.4vw,46px)}
+#space{background:radial-gradient(ellipse at 48% 53%,#191e4b 0%,#10122f 37%,#0c0b22 70%,#080919 98%)}
+html[data-theme=gradient] #space{background:radial-gradient(ellipse at 47% 50%,#102039 0%,#0e1837 27%,#080e27 63%,#060b1d 97%)}
+html[data-theme=gradient] .mist{background:radial-gradient(ellipse 37% 63% at 2% 44%,#0d89e63d,transparent),radial-gradient(ellipse 38% 46% at 96% 42%,#7a25e13e,transparent),radial-gradient(ellipse 46% 36% at 60% 91%,#444be33a,transparent)}
+#space:after{background:linear-gradient(180deg,#060b1eac,transparent 25%,transparent 74%,#070b1e91)}
+#counts{color:#c8cde1}
+#counts i{box-shadow:0 0 0 4px #40f5df15,0 0 14px #47ffdd8f;margin-inline:3px}
+html[data-theme=gradient] .primary{background:linear-gradient(110deg,#436fff,#6647ea 72%,#884fe8);box-shadow:0 5px 24px #6b54fc37,inset 0 1px 1px #ffffff40;border-color:#93b7ff57}
+.primary:hover{filter:brightness(1.12)}
+.host:before{background:radial-gradient(ellipse,color-mix(in srgb,var(--tint),transparent 73%),transparent 68%)}
+.chosenHost .hardware{filter:drop-shadow(0 0 9px color-mix(in srgb,var(--tint) 38%,transparent))}
+.hostName{background:#0a1024ec;box-shadow:0 4px 12px #0003;color:#f5f7ff}
+.hostName .keycap{background:color-mix(in srgb,var(--tint) 21%,#060c1e)}
+.chosenHost .hostName{border-color:color-mix(in srgb,var(--tint) 42%,transparent)}
+#lines .currentLine{stroke:var(--cool);stroke-width:3.4}
+#lines .sparkLine{stroke-width:4.2;stroke-dasharray:2 98;animation-duration:2.5s}
+.availableLine{stroke:#abb5ef;opacity:.62}
+#stage .edgeWeight{box-shadow:0 3px 12px #070b2099}
+#stage .edgeWeight.hot{background:#093340;color:#8effed;border-color:#32edcaaa;box-shadow:0 0 20px #25ffdb24}
+#inspector{background:radial-gradient(ellipse 100% 51% at 100% 0%,rgba(var(--r),.13),transparent),var(--side);scroll-margin-top:var(--bar);position:relative}
+.readRoute{background:linear-gradient(115deg,rgba(var(--r),.13),rgba(var(--r),.04)),#0e1428;border:1px solid rgba(var(--r),.37);box-shadow:inset 0 1px #ffffff06;position:relative;overflow:hidden;isolation:isolate}
+.readRoute:before{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 8% 3%,rgba(var(--r),.12),transparent 52%),repeating-radial-gradient(ellipse 130px 90px at 117% 159%,transparent 0px 6px,#a094ff23 6.2px 7px);mask-image:linear-gradient(-24deg,#000,transparent 42%)}
+.connector small{background:#1b213f}
+body.liteMode *,body.liteMode *:before,body.liteMode *:after{animation:none!important;transition:none!important}
+#inspector #arenaLink{justify-content:center}
+html:is([data-theme=gradient],[data-theme=violet]) #space{filter:none}

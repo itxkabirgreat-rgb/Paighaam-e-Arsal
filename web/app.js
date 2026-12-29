@@ -84,7 +84,7 @@ $('#side').innerHTML=`<a href="index.html" class="logo"><img alt="" src="plane.s
  <button id="palette" title="Appearance" aria-label="Appearance" aria-expanded="false" aria-controls="appearance"><span></span>${icon('down')}</button>
  <button id="present" title="Presentation mode" aria-label="Presentation mode">${icon('expand')}</button></div>
 <nav id="toolbox" hidden>${navGroups.map(([title,items])=>'<section><h3>'+title+'</h3>'+items.map(navItem).join('')+'</section>').join('')}</nav>
-<div class="settings" id="appearance" hidden><div class="colors"><span>Theme</span>${['violet','blue','red'].map(c=>'<button data-theme-btn="'+c+'" aria-label="'+c+' theme" title="'+c+'"></button>').join('')}</div><label class="lite"><input type="checkbox" id="lite">Reduce motion</label></div>`;
+<div class="settings" id="appearance" hidden><div class="colors"><span>Theme</span>${['violet','blue','red','gradient'].map(c=>'<button data-theme-btn="'+c+'" aria-label="'+c+' theme" title="'+c+'"></button>').join('')}</div><label class="lite"><input type="checkbox" id="lite">Reduce motion</label></div>`;
 function closePanels(){
   for(const id of ['allTools','palette']){
     const el=$('#'+id);
@@ -108,7 +108,7 @@ function loadState(){
     const data=JSON.parse(value);
     if(data?.v===3 && data.mesh && data.lab && data.hybrid)return data;
   }catch{}
-  return {v:3,theme:"violet",lite:matchMedia("(prefers-reduced-motion: reduce)").matches,
+  return {v:3,theme:"gradient",lite:matchMedia("(prefers-reduced-motion: reduce)").matches,
     mesh:E.example("mesh"),hybrid:E.example("hybrid"),lab:E.example(),undo:{mesh:[],hybrid:[],lab:[]},
     events:[],queue:[],received:[],seq:0,stats:{sent:0,delivered:0,reroutes:0,blocked:0,duplicates:0,totalDelay:0}};
 }
@@ -129,7 +129,8 @@ function theme(c){
   window.dispatchEvent(new Event("themechange"));
 }
 all('[data-theme-btn]').forEach(b=>b.onclick=()=>theme(b.dataset.themeBtn));
-theme(state.theme);
+const savedTheme = all('[data-theme-btn]').some(button => button.dataset.themeBtn === state.theme);
+theme(savedTheme ? state.theme : 'gradient');
 $("#lite").checked=state.lite;
 $("#lite").onchange=()=>{state.lite=$("#lite").checked;document.body.classList.toggle('liteMode',state.lite);save();window.dispatchEvent(new Event("motionchange"))};
 $("#lite").onchange();
