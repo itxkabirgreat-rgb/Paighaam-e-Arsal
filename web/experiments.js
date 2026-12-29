@@ -2,6 +2,24 @@
 // Read-only projections of the editor graph, also exercised by the Node tests.
 const Experiments = (engine => {
   const key = engine.pair;
+  const shortest = (g,bf=false) => engine.shortest(engine.near(g),g.start,g.end,bf);
+  const links = path => path.slice(1).map((v,i)=>key(v,path[i]));
+  function disabled(g,id) {
+    return {...g,
+      nodes:g.nodes.map(n=>n.id===id?{...n,on:false,why:'Outage drill'}:n),
+      edges:g.edges.map(e=>key(e.a,e.b)===id?{...e,on:false}:e)};
+  }
+  // Every different simple path omits at least one edge of the current path.
+  // A shortest-path run per omitted edge suffices even for a complete graph.
+  function alternative(g,primary,bf=false) {
+    let best=null;
+    for(const cut of links(primary.path)){
+      const other=shortest(disabled(g,cut),bf);
+      if(other.delay!==null && (!best || other.delay<best.delay ||
+         (other.delay===best.delay && other.path.length<best.path.length)))best=other;
+    }
+    return best;
+  }
   function walk(g) {
     const frames=[];
     const result=engine.shortest(engine.near(g),g.start,g.end,false,frame=>{
@@ -12,6 +30,6 @@ const Experiments = (engine => {
     });
     return {frames,result};
   }
-  return {walk};
+  return {links,alternative,walk};
 })(typeof module!=='undefined'?require('./engine.js'):Engine);
 if(typeof module!=='undefined')module.exports=Experiments;
