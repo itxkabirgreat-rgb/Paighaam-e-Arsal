@@ -8,6 +8,23 @@ html[data-theme=gradient]{
 #appearance{width:255px}
 #side{background:linear-gradient(100deg,rgba(var(--r),.065),transparent 26%,transparent 77%,rgba(var(--r),.04)),var(--side)}
 #side .logo img{filter:drop-shadow(0 0 10px #955cff55)}
+body:not(.liteMode) #side .logo:hover img{animation:takeoff .7s ease}
+#toolbox:not([hidden]),#appearance:not([hidden]){transform-origin:90% 0}
+body:not(.liteMode) :is(#toolbox,#appearance):not([hidden]){animation:liftPanel .24s ease-out}
+.navCenter a{transition:color .17s}
+.navCenter a:hover i{transform:translateY(-2px);color:var(--hi)}
+.navCenter a i,.deviceRow .miniGlyph{transition:transform .2s}
+.deviceRow:hover .miniGlyph{transform:scale(1.1)}
+body:not(.liteMode):not([data-page=index]) #content{animation:pageIn .38s ease-out}
+body:not(.liteMode) #stage.boot .host{animation:enterHost .46s cubic-bezier(.17,.82,.31,1.22) backwards;animation-delay:calc(var(--order) * 44ms)}
+body:not(.liteMode) #stage.boot :is(#weights,#lines){animation:comeOn .6s .16s both}
+body:not(.liteMode) #stage.boot .canvasFloor{animation:pageIn .5s .26s backwards}
+body:not(.liteMode) #stage.boot+#consoleBar,body:not(.liteMode) #editor:has(.boot)+#inspector{animation:pageIn .56s backwards}
+@keyframes pageIn{from{opacity:0;transform:translateY(12px)}}
+@keyframes enterHost{from{opacity:.54;transform:translate(-50%,-39%) scale(.8)}}
+@keyframes takeoff{40%{transform:translate(9px,-7px) rotate(5deg)}75%{transform:translate(-1px,1px)}}
+@keyframes liftPanel{from{opacity:.1;transform:translateY(-7px) scale(.95)}}
+@keyframes comeOn{from{opacity:.2}to{opacity:1}}
 :root{--sun:#ffc56c;--glaze:linear-gradient(122deg,#edfaff0e,#cbdcff02);--glass:#0d1027dc}
 #editor{background:#050819}
 #stage{--pad:clamp(20px,2.4vw,46px)}
@@ -15,6 +32,13 @@ html[data-theme=gradient]{
 html[data-theme=gradient] #space{background:radial-gradient(ellipse at 47% 50%,#102039 0%,#0e1837 27%,#080e27 63%,#060b1d 97%)}
 html[data-theme=gradient] .mist{background:radial-gradient(ellipse 37% 63% at 2% 44%,#0d89e63d,transparent),radial-gradient(ellipse 38% 46% at 96% 42%,#7a25e13e,transparent),radial-gradient(ellipse 46% 36% at 60% 91%,#444be33a,transparent)}
 #space:after{background:linear-gradient(180deg,#060b1eac,transparent 25%,transparent 74%,#070b1e91)}
+#curtains{position:absolute;top:0;left:-5%;width:110%;height:100%;opacity:.72;animation:curtainShift 15s ease-in-out alternate infinite}
+html:not([data-theme=gradient]) #curtains{opacity:.54}
+@keyframes curtainShift{0%{transform:translate(-2%,1%) scale(1.05)}50%{transform:translate(3%,-1%) scale(1.04)}100%{transform:translate(0,2%) scale(1.11)}}
+.streaks i{position:absolute;height:1.4px;width:109px;border-radius:100%;background:linear-gradient(90deg,#bcfcff,transparent);transform:rotate(-26deg);opacity:0;animation:comet 17s 2s linear infinite;left:32%;top:13%;filter:drop-shadow(0 0 3px #8fdaff)}
+.streaks i:nth-child(2){left:91%;top:20%;animation-delay:9s}
+.streaks i:nth-child(3){left:55%;top:62%;animation-delay:15s}
+@keyframes comet{0%{opacity:0;transform:rotate(-26deg) translateX(70px)}1.2%{opacity:.7}6%,100%{opacity:0;transform:rotate(-26deg) translateX(-255px)}}
 #counts{color:#c8cde1}
 #counts i{box-shadow:0 0 0 4px #40f5df15,0 0 14px #47ffdd8f;margin-inline:3px}
 html[data-theme=gradient] .primary{background:linear-gradient(110deg,#436fff,#6647ea 72%,#884fe8);box-shadow:0 5px 24px #6b54fc37,inset 0 1px 1px #ffffff40;border-color:#93b7ff57}
@@ -24,15 +48,22 @@ html[data-theme=gradient] .primary{background:linear-gradient(110deg,#436fff,#66
 .hostName{background:#0a1024ec;box-shadow:0 4px 12px #0003;color:#f5f7ff}
 .hostName .keycap{background:color-mix(in srgb,var(--tint) 21%,#060c1e)}
 .chosenHost .hostName{border-color:color-mix(in srgb,var(--tint) 42%,transparent)}
+.hardware .screenGlint{animation:glideScreen 8s var(--shift) ease-in-out infinite}
+@keyframes glideScreen{0%,72%{transform:translateX(-48px)}96%,100%{transform:translateX(104px)}}
 #lines .currentLine{stroke:var(--cool);stroke-width:3.4}
 #lines .sparkLine{stroke-width:4.2;stroke-dasharray:2 98;animation-duration:2.5s}
 .availableLine{stroke:#abb5ef;opacity:.62}
 #stage .edgeWeight{box-shadow:0 3px 12px #070b2099}
 #stage .edgeWeight.hot{background:#093340;color:#8effed;border-color:#32edcaaa;box-shadow:0 0 20px #25ffdb24}
+#space canvas{pointer-events:none}
 #inspector{background:radial-gradient(ellipse 100% 51% at 100% 0%,rgba(var(--r),.13),transparent),var(--side);scroll-margin-top:var(--bar);position:relative}
 .readRoute{background:linear-gradient(115deg,rgba(var(--r),.13),rgba(var(--r),.04)),#0e1428;border:1px solid rgba(var(--r),.37);box-shadow:inset 0 1px #ffffff06;position:relative;overflow:hidden;isolation:isolate}
 .readRoute:before{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 8% 3%,rgba(var(--r),.12),transparent 52%),repeating-radial-gradient(ellipse 130px 90px at 117% 159%,transparent 0px 6px,#a094ff23 6.2px 7px);mask-image:linear-gradient(-24deg,#000,transparent 42%)}
 .connector small{background:#1b213f}
+body:not(.liteMode) #pathChips .keycap{animation:popChip .32s ease-out}
+@keyframes popChip{from{opacity:.55;transform:translateY(5px) scale(.92)}}
 body.liteMode *,body.liteMode *:before,body.liteMode *:after{animation:none!important;transition:none!important}
+body.liteMode .hardware .screenGlint{display:none}
 #inspector #arenaLink{justify-content:center}
+#stage .hovercraft .screenGlint{pointer-events:none}
 html:is([data-theme=gradient],[data-theme=violet]) #space{filter:none}

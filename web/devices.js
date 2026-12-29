@@ -36,7 +36,7 @@ const MeshArt=(()=>{
    rect(-1,-1,w+2,h+2,phone?5:2,'#0a1028')+rect(1,1,w-2,h-2,phone?4:1,url('glass'))+
    `<svg x="1" y="1" width="${w-2}" height="${h-2}" viewBox="0 0 80 50" preserveAspectRatio="none"><path fill="${c}" opacity=".35" d="M0 34Q47 41 80 3V0H0Z"/>
     <path d="M0 48C20 18 55 50 80 4V50H0" fill="${d}" opacity=".67"/><path d="M1 45C36 32 53 57 80 24L80 50H1Z" fill="${c}" opacity=".65"/>
-    <path d="M0 38Q61 55 80 12" stroke="${l}" stroke-width="1.6" opacity=".8" fill="none"/><path d="M0 0H50L2 33Z" fill="white" opacity=".09"/></svg>`+
+    <path d="M0 38Q61 55 80 12" stroke="${l}" stroke-width="1.6" opacity=".8" fill="none"/><path d="M0 0H50L2 33Z" fill="white" opacity=".09"/><path class="screenGlint" d="M-5 -1H17L-11 51H-33Z" fill="white" opacity=".22"/></svg>`+
    (phone?rect(w/2-4,1.5,8,2,1,'#101327')+rect(w/2-5,h-3,10,.9,1,'#ffffffcc'):'')+wifi(w/2,h/2,phone?.69:.88);
   }
   let device='';

@@ -18,7 +18,7 @@
  const sceneBox=()=>`<button id="scenario" title="Change example network">${scenes[model.scenario]}${icon('down')}</button>`;
  root.innerHTML=`<div id="editor">
   <div id="stage">
-   <div id="space"><div class="mist"></div><canvas id="stars"></canvas><div id="dust" aria-hidden="true"></div></div>
+   <div id="space"><div class="mist"></div><canvas id="curtains"></canvas><div class="streaks" aria-hidden="true"><i></i><i></i><i></i></div><canvas id="stars"></canvas><div id="dust" aria-hidden="true"></div></div>
    <div class="sceneTop">
     <div class="sceneTitle"><div id="sceneName"></div><div id="counts"></div></div>
     <div class="sceneActions"><button class="btn" id="connect" aria-label="Connect" title="Connect devices">${icon('link')}Connect</button><button id="newDevice" aria-label="Add device" title="Add device" class="primary">${icon('plus')}Add device</button></div>
@@ -200,7 +200,7 @@
    }
    $('#lines').innerHTML=wires.join('');$('#weights').innerHTML=weights.join('');
    if(!positionsOnly){
-    $('#hosts').innerHTML=model.nodes.map((n,i)=>`<button class="host ${n.on?'':'shut'} ${route.path.includes(n.id)?'chosenHost':''}" aria-label="Inspect ${esc(name(n))}" data-node="${n.id}" style="--tint:${rgb(n)};--shift:-${i*.89}s">
+    $('#hosts').innerHTML=model.nodes.map((n,i)=>`<button class="host ${n.on?'':'shut'} ${route.path.includes(n.id)?'chosenHost':''}" aria-label="Inspect ${esc(name(n))}" data-node="${n.id}" style="--tint:${rgb(n)};--shift:-${i*.89}s;--order:${i}">
       <span class="beacon"></span>${M.illustration(n.type,n.id,n.tint,n.x>52)}
       <span class="hostName">${chip(n)}<span>${esc(n.name)}</span></span>
      </button>`).join('');
@@ -418,8 +418,12 @@
  function resize(){
    const size=[board.clientWidth,board.clientHeight].join('/');
    if(lastLayout===size)return;lastLayout=size;
-   landscape($('#stars'));setZoom(zoom);draw();
+   landscape($('#stars'));drawSky($('#curtains'));setZoom(zoom);draw();
  }
+ $('#stage').classList.add('boot');
+ const finishEntry=()=>$('#stage').classList.remove('boot');
+ setTimeout(finishEntry,1650);
+ document.addEventListener('pointerdown',finishEntry,{once:true});
  render();save();resize();
  new ResizeObserver(resize).observe(board);
 })();
