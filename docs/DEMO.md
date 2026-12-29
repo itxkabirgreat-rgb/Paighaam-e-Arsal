@@ -4,6 +4,16 @@
 
 “Paighaam-e-Arsal shows how a message can reach another device even when its usual route fails. I’ll demonstrate the routing algorithm first, then explain how the same idea works on our laptop and phones.”
 
+## A quick opening demo
+
+Start with the default mesh. If you already edited it, use the bookmark to save your work first. Select **Mesh network** in the example menu to reload the sample.
+
+1. **Compare → Race packets.** “The green packet goes A → B → E → G. Its total is 2 + 3 + 2 = 7. The gold packet goes A → D → G and costs 6 + 5 = 11. The route with more hops wins by 4 simulated milliseconds.”
+2. **Dijkstra → Play steps.** “A starts at zero. Dijkstra visits the closest device whose distance is still undecided. Each time, it checks whether going through that device can make a neighboring route cheaper.” Pause at B. The cost to E becomes 2 + 3 = 5. G later gets 5 + 2 = 7.
+3. **Outage drill → Device B → Run drill.** “If B disappears, the path through D still works. Once B returns, the cheaper path is available again.” The example restores itself. Click **Build** to continue.
+
+Use the speed control for a slower explanation. To keep a video call running, leave the laptop online and trigger the outage in the simulator.
+
 ## Build a shortcut in one minute
 
 Open **Start-Simulator.html → Guided build → Start guided build**. The exercise loads a fresh mesh. Use **Undo** to step back through your changes afterward.
