@@ -15,6 +15,12 @@ assert.equal(result.path.join(''),'ABEG');
 const back = X.alternative(mesh,result);
 assert.equal(back.delay,11);
 assert.equal(back.path.join(''),'ADG');
+const race = X.legs(mesh,result);
+assert.equal(X.locate(race,1).t,.5);
+assert.equal(X.locate(race,2).from,'B');
+assert.equal(X.locate(race,3.5).t,.5);
+assert.equal(X.locate(race,7).t,1);
+assert.equal(X.locate(race,11).t,1);
 
 const pair = T.sample('two');
 T.join(pair,'A','B',999);

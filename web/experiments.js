@@ -30,6 +30,21 @@ const Experiments = (engine => {
     });
     return {frames,result};
   }
-  return {links,alternative,walk};
+  function legs(g,route){
+    const cost=new Map(g.edges.map(e=>[key(e.a,e.b),e.delay]));
+    let start=0;
+    return links(route.path).map((id,i)=>{
+      const duration=cost.get(id);
+      const part={id,from:route.path[i],to:route.path[i+1],start,duration};
+      start+=duration;
+      return part;
+    });
+  }
+  function locate(parts,elapsed){
+    const part=parts.find(h=>h.start+h.duration>elapsed)||parts.at(-1);
+    if(!part)return null;
+    return {...part,t:Math.max(0,Math.min(1,(elapsed-part.start)/part.duration))};
+  }
+  return {links,alternative,walk,legs,locate};
 })(typeof module!=='undefined'?require('./engine.js'):Engine);
 if(typeof module!=='undefined')module.exports=Experiments;
