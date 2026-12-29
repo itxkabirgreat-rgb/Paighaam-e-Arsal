@@ -11,6 +11,8 @@ python tests/check_ports.py
 
 The simulator tests compare Python and browser route costs for all 128 online and offline combinations in the seven-device mesh. They cover the shortcut exercise, removal, validation, a fully disconnected graph, the 16-device limit and curves around intermediate devices. They also check that each generated web page has its local assets.
 
+The presentation tests in **tests/check_experiments.js** compare both algorithms with exhaustive simple-path results on 200 seeded graphs. They check alternate routes and the result of every suggested relay and link outage, including disconnected devices. The fixed examples cover tied paths, the absence of an alternative, weighted packet progress and the order of Dijkstra visits. The test also verifies that the drill does not modify the input graph.
+
 ## Phase 2 checks
 
 Run the Python test command below. The additional 11 tests include 288 comparisons of the Python and browser route choices, pause detection, BLE chunks, duplicate letters, retries, the local HTTP endpoint and room-specific discovery. Radio behavior is substituted for these tests.

@@ -38,6 +38,10 @@ class SimulatorTests(unittest.TestCase):
                 for algorithm in ('dijkstra', 'bellman'):
                     self.assertEqual(results[algorithm]['delay'], expected)
 
+    @unittest.skipUnless(shutil.which('node'), 'Requires Node.js')
+    def test_races_walkthrough_and_drills(self):
+        subprocess.run(['node', 'tests/check_experiments.js'], cwd=ROOT, check=True)
+
     def test_offline_pages_and_assets(self):
         for page in PAGES:
             parser = LocalAssets()
