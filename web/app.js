@@ -55,6 +55,7 @@ const timeOf=t=>new Date(t).toTimeString().slice(0,8);
 const sizeLabel=n=>n+' '+(n===1?'hop':'hops');
 Object.assign(icons,{
   duel:'<circle cx="4" cy="12" r="2"/><circle cx="20" cy="5" r="2"/><circle cx="20" cy="19" r="2"/><path d="M6 12c6 0 4-7 12-7M6 12c6 0 4 7 12 7"/>',
+  trace:'<circle cx="5" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="11" cy="18" r="2"/><path d="M7 6h9m1 2-5 8M6 8l1 2m1 2 1 2"/>',
   prev:'<path d="M6 5v14m12-13-8 6 8 6Z" />',
   next:'<path d="M18 5v14M6 6l8 6-8 6Z"/>',
   compass:'<circle cx="12" cy="12" r="9.5"/><path d="m16.5 7.5-2.7 6.3-6.3 2.7 2.7-6.3Z"/>',

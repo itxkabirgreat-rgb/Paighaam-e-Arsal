@@ -5,6 +5,7 @@ function presentation(api){
   const modes={
     build:['compass','Build','Network editor'],
     race:['duel','Compare','Route comparison'],
+    walk:['trace','Dijkstra','Dijkstra walkthrough'],
   };
   let mode='build', chosen='', index=0, size=0, rate=1;
   let g, route, alternative, steps, outage, projection;
@@ -64,6 +65,8 @@ function presentation(api){
       alternative=X.alternative(g,route,api.bellman());
       if(alternative)tracks=[route,alternative].map(r=>X.legs(g,r));
       duration=4800;
+    }else if(mode==='walk'){
+      steps=X.walk(g).frames;size=steps.length;
     }
     const hasPlayer=!!(tracks.length||size);
     const subheading={race:'Compare two paths',walk:'Dijkstra’s algorithm',drill:'Simulated failure'}[mode];
@@ -100,6 +103,7 @@ function presentation(api){
     }
     $('#seek').oninput=e=>jump(+e.target.value);
     if(mode==='race')racePanel();
+    if(mode==='walk')walkPanel();
     refresh();
   }
   function positionText(){
@@ -129,7 +133,7 @@ function presentation(api){
     if(mode==='race'){
       projection={path:route.path,alternate:alternative.path};
       updateRace();
-    }
+    }else if(mode==='walk')updateWalk();
     if(mode!=='race')$('#seek').value=index;
     $('#position').textContent=positionText();
     buttons();
@@ -208,6 +212,26 @@ function presentation(api){
       el.style.transform=`translate(${p.x-Math.sin(angle)*offset}px,${p.y+Math.cos(angle)*offset}px) translate(-50%,-50%) rotate(${angle*180/Math.PI+45}deg)`;
     });
   }
+  function walkPanel(){
+    $('#showIntro').innerHTML='<div class="showCard" id="stepExplanation" aria-live="polite"></div>';
+    $('#report').innerHTML=`<h3>Distance from ${g.start}</h3><div id="costTable"></div>
+      <p class="footHint">Amber marks the current device. Mint means the shortest distance is final. A dash means the device is offline. ∞ means no known path yet.</p>`;
+  }
+  function updateWalk(){
+    const step=steps[index],id=step.node,done=index===steps.length-1,goal=id===g.end;
+    projection={path:step.path,step};
+    const costs=step.improved.map(n=>n+' = '+step.dist[n]).join(', ');
+    const text=goal?'The destination is settled. '+ids(step.path)+' has the lowest total weight.':
+       done?'No more devices are reachable. There is no path to '+g.end+'.':
+       costs?'Update the best known distances to '+costs+'.':'No shorter connection was found. Visit the closest remaining device next.';
+    $('#stepExplanation').innerHTML=`<small>Visit ${index+1} of ${steps.length}</small><h3>${goal?'Reached':'Visit'} ${id} · ${step.dist[id]} ms</h3><p>${text}</p>`;
+    $('#costTable').innerHTML=g.nodes.map(n=>{
+      const v=step.dist[n.id];
+      const which=n.id===id?'now':step.settled.includes(n.id)?'final':step.improved.includes(n.id)?'fresh':'';
+      return `<div class="costCell ${which}">${api.chip(n.id)}<b>${!n.on?'—':Number.isFinite(v)?v:'∞'}</b></div>`;
+    }).join('');
+    note('Visit '+id+' at '+step.dist[id]+' ms · '+text);
+  }
   function afterDraw(){
     if(mode==='build'||!projection)return;
     placeRunners();
@@ -226,7 +250,8 @@ function presentation(api){
     }
     const data=$('#sceneBadge');
     data.hidden=false;
-    data.innerHTML=mode==='race'?'<span>Active · '+time(route)+'</span><span>Alternative · '+time(alternative)+'</span>':'';
+    data.innerHTML=mode==='race'?'<span>Active · '+time(route)+'</span><span>Alternative · '+time(alternative)+'</span>':
+      mode==='walk'?'<span>Visit '+step.node+' · '+step.dist[step.node]+' ms</span><span>'+step.settled.length+' settled</span>':'';
   }
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden&&running){stop();buttons()}
