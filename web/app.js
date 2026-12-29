@@ -54,6 +54,10 @@ const via=path=>path.length?path.join(" → "):"No route";
 const timeOf=t=>new Date(t).toTimeString().slice(0,8);
 const sizeLabel=n=>n+' '+(n===1?'hop':'hops');
 Object.assign(icons,{
+  duel:'<circle cx="4" cy="12" r="2"/><circle cx="20" cy="5" r="2"/><circle cx="20" cy="19" r="2"/><path d="M6 12c6 0 4-7 12-7M6 12c6 0 4 7 12 7"/>',
+  prev:'<path d="M6 5v14m12-13-8 6 8 6Z" />',
+  next:'<path d="M18 5v14M6 6l8 6-8 6Z"/>',
+  compass:'<circle cx="12" cy="12" r="9.5"/><path d="m16.5 7.5-2.7 6.3-6.3 2.7 2.7-6.3Z"/>',
   simulator:'<path d="M5 16 5 9l7-4 7 4v7l-7 4Z"/><circle cx="5" cy="9" r="2.3" fill="var(--side)"/><circle cx="19" cy="9" r="2.3" fill="var(--side)"/><circle cx="12" cy="20" r="2.3" fill="var(--side)"/><path d="m5 9 7 4 7-4m-7 4v7"/>',
   laptop:'<rect x="4" y="4" width="16" height="13" rx="2"/><path d="M4 17 2 20h20l-2-3M10 17h4"/>',
   desktop:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/>',

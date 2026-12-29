@@ -3,7 +3,7 @@
  const T=Topology, M=MeshArt, panel=$('#popup');
  const scenes={mesh:'Mesh network',relay:'Relay triangle',two:'Build your own'};
  let model=state.canvas||T.sample(), route, algorithm='dijkstra', zoom=1, pan={x:0,y:0};
- let moving=null, drag=null, lesson=0, lastLayout='', picture=null, frame=0;
+ let show, moving=null, drag=null, lesson=0, lastLayout='', picture=null, frame=0;
  state.canvas=model;
  state.undo.canvas??=[];
  const byId=id=>model.nodes.find(n=>n.id===id);
@@ -23,29 +23,34 @@
     <div class="sceneTitle"><div id="sceneName"></div><div id="counts"></div></div>
     <div class="sceneActions"><button class="btn" id="connect" aria-label="Connect" title="Connect devices">${icon('link')}Connect</button><button id="newDevice" aria-label="Add device" title="Add device" class="primary">${icon('plus')}Add device</button></div>
    </div>
+   <div id="miniBar" hidden><strong id="miniTitle"></strong><button id="quickRun" class="primary"></button>${tool('quickStep','next','Forward one step')}</div>
+   <div id="sceneBadge" hidden></div>
    <div id="viewport" aria-label="Draggable network. Select a device or a link weight to edit it.">
     <div id="camera"><svg id="lines" aria-hidden="true"></svg><div id="weights"></div><div id="hosts"></div>
-    <div id="flight" hidden>${icon('send')}</div></div>
+    <div id="comparisonDots"></div><div id="flight" hidden>${icon('send')}</div></div>
    </div>
    <div class="canvasFloor">
-    <div id="viewTools">${tool('zoomOut','minus','Zoom out')}<button id="scale" title="Reset zoom">100%</button>${tool('zoomIn','plus','Zoom in')}<span></span>${tool('fitView','fit','Fit to view')}<span></span>${tool('undoCanvas','undo','Undo last change')}${tool('resetCanvas','reset','Reset network')}</div>
-    <div id="mapKey"><span>Active route</span><span>Other links</span></div>
+    <div id="viewTools">${tool('zoomOut','minus','Zoom out')}<button id="scale" title="Reset zoom">100%</button>${tool('zoomIn','plus','Zoom in')}<span></span>${tool('fitView','fit','Fit to view')}</div>
+    <div id="modeDock" role="group" aria-label="Simulator view"></div>
+    <div id="historyTools">${tool('undoCanvas','undo','Undo last change')}${tool('resetCanvas','reset','Reset network')}</div>
+
    </div>
    <div id="lessonCard" hidden></div>
    <div id="feedback" hidden role="status"></div>
   </div>
   <div id="consoleBar"><button id="eventsBtn" title="View simulation log">${icon('terminal')}<strong>Event log</strong><span id="lastAction" aria-live="polite"></span>${icon('down')}</button>
+  <button id="modeNote" title="View details" hidden></button><button id="settingsBar" hidden>Details ${icon('down')}</button>
   <button id="lessonBtn">${icon('book')}<span>Guided build</span></button></div>
  </div>
- <div id="inspector">
+ <div id="inspector"><div id="deck" hidden></div>
    <div class="routeSection">
    <div class="between"><h2>${icon('route')}Route planner</h2>${tool('explain','info','Explain this route')}</div>
    <div id="endpoints"></div>
    <div class="readRoute">
-    <div class="between"><span>Shortest path</span><button id="method">Dijkstra ${icon('down')}</button></div>
+    <div class="between"><span>Shortest path</span><button id="method" aria-label="Choose routing algorithm">Dijkstra ${icon('down')}</button></div>
     <div id="pathChips"></div><div id="figures"></div>
    </div>
-   <button id="dispatch" class="primary">${icon('send')}Send packet</button>
+   <div class="sendGroup"><button id="dispatch" class="primary">${icon('send')}Send packet</button><button id="speed" title="Change playback speed" class="pace" aria-label="Packet speed">1×</button></div>
    </div>
    <div class="deviceSection">
     <div class="between"><h2>${icon('devices')}Devices <span id="total"></span></h2><button id="viewLinks" class="textBtn">${icon('link')}Links</button></div>
@@ -78,6 +83,7 @@
  }
  function result(){return E.shortest(E.near(model),model.start,model.end,algorithm==='bellman')}
  function changed(description,fn,saveUndo=true){
+   if(show.locked())show.edit();
    const before=route?.path.join('')||'';
    if(saveUndo)undoPush('canvas');
    try{fn()}catch(err){if(saveUndo)state.undo.canvas.pop();throw err}
@@ -96,13 +102,15 @@
    render();
  }
  function refreshScene(){
+   const shown=show?.view()?.display||model;
    $('#sceneName').innerHTML=sceneBox();
    $('#scenario').onclick=()=>{
      modal('Example networks',Object.entries(scenes).map(([id,label],i)=>`<button class="item full newExample" data-scene="${id}">${icon(['mesh','radio','build'][i])}<span>${label}<small>${['Seven devices with alternate paths','Two hops or one direct link','Two devices ready to connect'][i]}</small></span>${model.scenario===id?icon('check'):''}</button>`).join('')+'<p>You can undo a network change.</p>');
      all('[data-scene]').forEach(b=>b.onclick=()=>{panel.close();openScene(b.dataset.scene)});
    };
-   const online=model.nodes.filter(n=>n.on).length;
-   const count=model.edges.filter(e=>e.on&&byId(e.a).on&&byId(e.b).on).length;
+   const online=shown.nodes.filter(n=>n.on).length;
+   const live=new Set(shown.nodes.filter(n=>n.on).map(n=>n.id));
+   const count=shown.edges.filter(e=>e.on&&live.has(e.a)&&live.has(e.b)).length;
    $('#counts').innerHTML=`<i class="${!route.path.length?'disconnected':''}"></i>${online} online <span>·</span> ${count} active link${count===1?'':'s'}`;
    $('#newDevice').disabled=!T.available(model);
    $('#undoCanvas').disabled=!state.undo.canvas.length;
@@ -146,15 +154,20 @@
    if(!moving)info(n.id+(next?' reconnected':' disconnected')+' · '+via(route.path),!route.path.length);
  }
  function render(){
-  route=result();refreshScene();planner();deviceList();logLine();draw();lessonView();
+  route=result();show.rebuild();refreshScene();planner();deviceList();logLine();draw();lessonView();
  }
  function openScene(scene){
-   lesson=0;cancelFlight();setZoom(1,true);
+   lesson=0;cancelFlight();show.edit();setZoom(1,true);
    changed(scenes[scene]+' loaded',()=>model=T.sample(scene));
  }
  function draw(positionsOnly=false){
    const w=board.clientWidth,h=board.clientHeight;
    if(!w||!h)return;
+   const projection=show.view();
+   const shown=projection?.display||model;
+   const path=projection?.path||route.path;
+   const secondary=new Set(Experiments.links(projection?.alternate||[]));
+   const updates=new Set((projection?.step?.improved||[]).map(v=>E.pair(projection.step.node,v)));
    const narrow=w<555;
    const unit=Math.min(w/(narrow?4.7:8.2),h/(narrow?5.85:4.65),148)*Math.min(1,Math.sqrt(8/model.nodes.length));
    camera.style.setProperty('--unit',Math.max(44,unit)+'px');
@@ -164,7 +177,7 @@
     points[n.id]={x:Math.max(left,Math.min(w-left,n.x*w/100)),y:Math.max(top,Math.min(h-bottom,n.y*h/100))};
    }
    picture={points,w,h,curves:{}};
-   const active=new Set(route.path.slice(1).map((n,i)=>E.pair(route.path[i],n)));
+   const active=new Set(Experiments.links(path));
    const taken=Object.values(points).map(({x,y})=>({x,y:y-unit*.11,w:unit*.49+8,h:unit*.52+8}));
    if(narrow){
      // Reserve the area below every display for its name tag on small screens.
@@ -188,40 +201,46 @@
      }
      taken.push({...best,w:18,h:15});return best;
    }
-   for(const e of model.edges){
-     const k=E.pair(e.a,e.b),hot=active.has(k),on=e.on&&byId(e.a).on&&byId(e.b).on;
-     const reverse=hot&&route.path.indexOf(e.b)<route.path.indexOf(e.a);
+   const online=new Set(shown.nodes.filter(n=>n.on).map(n=>n.id));
+   for(const e of shown.edges){
+     const k=E.pair(e.a,e.b),hot=active.has(k),on=e.on&&online.has(e.a)&&online.has(e.b);
+     const reverse=hot?path.indexOf(e.b)<path.indexOf(e.a):secondary.has(k)&&projection.alternate.indexOf(e.b)<projection.alternate.indexOf(e.a);
      const a=points[reverse?e.b:e.a],b=points[reverse?e.a:e.b];
      const curve=T.curve(a,b,points,unit,w,h);
-     picture.curves[k]=curve;
+     curve.from=reverse?e.b:e.a;picture.curves[k]=curve;
      const m=weightPoint(a,b,curve);
      const d=`M${a.x} ${a.y} Q${curve.x} ${curve.y} ${b.x} ${b.y}`;
-     const source=`<path d="${d}" class="${hot?'currentLine':on?'availableLine':'disabledLine'}"/>`;
-     if(hot)wires.push(`<path d="${d}" class="lightLine"/>${source}<path d="${d}" pathLength="100" class="sparkLine" style="animation-delay:-${route.path.indexOf(reverse?e.b:e.a)*.52}s"/>`);
+     const style=hot?'currentLine':secondary.has(k)?'alternateLine':updates.has(k)?'frontierLine':on?'availableLine':'disabledLine';
+     const source=`<path d="${d}" class="${style}"/>`;
+     if(hot)wires.push(`<path d="${d}" class="lightLine"/>${source}<path d="${d}" pathLength="100" class="sparkLine" style="animation-delay:-${path.indexOf(reverse?e.b:e.a)*.52}s"/>`);
+     else if(secondary.has(k)||updates.has(k))wires.push(source);
      else wires.unshift(source);
+     if(hot&&secondary.has(k))wires.push(`<path d="${d}" class="sharedLine"/>`);
      if(m.normal)wires.push(`<path d="M${m.x} ${m.y}L${curve.at(m.t).x} ${curve.at(m.t).y}" class="leader"/>`);
-     weights.push(`<button class="edgeWeight ${hot?'hot':on?'':'cut'}" aria-label="Edit ${k} weight ${e.delay}" title="${k} · ${on?'Edit weight':'Link inactive'}" data-edge="${k}" style="left:${m.x}px;top:${m.y}px">${e.delay}</button>`);
+     weights.push(`<button class="edgeWeight ${hot?'hot':secondary.has(k)?'alternate':updates.has(k)?'update':on?'':'cut'}" aria-label="Edit ${k} weight ${e.delay}" title="${k} · ${on?'Edit weight':'Link inactive'}" data-edge="${k}" style="left:${m.x}px;top:${m.y}px">${e.delay}</button>`);
    }
    $('#lines').innerHTML=wires.join('');$('#weights').innerHTML=weights.join('');
    if(!positionsOnly){
-    $('#hosts').innerHTML=model.nodes.map((n,i)=>`<button class="host ${n.on?'':'shut'} ${route.path.includes(n.id)?'chosenHost':''}" aria-label="Inspect ${esc(name(n))}" data-node="${n.id}" style="--tint:${rgb(n)};--shift:-${i*.89}s;--order:${i}">
-      <span class="beacon"></span>${M.illustration(n.type,n.id,n.tint,n.x>52)}
+    $('#hosts').innerHTML=shown.nodes.map((n,i)=>`<button class="host ${n.on?'':'shut'} ${path.includes(n.id)?'chosenHost':''}" aria-label="Inspect ${esc(name(n))}" data-node="${n.id}" style="--tint:${rgb(n)};--shift:-${i*.89}s;--order:${i}">
+      <span class="beacon"></span><span class="nodeCost" hidden></span>${M.illustration(n.type,n.id,n.tint,n.x>52)}
       <span class="hostName">${chip(n)}<span>${esc(n.name)}</span></span>
      </button>`).join('');
    }
    for(const el of all('[data-node]')){
      const p=points[el.dataset.node];el.style.left=p.x+'px';el.style.top=p.y+'px';
    }
+   show.afterDraw();
  }
- function cancelFlight(){cancelAnimationFrame(frame);moving=null;$('#flight').hidden=true}
+ function cancelFlight(){$('#speed').disabled=false;cancelAnimationFrame(frame);moving=null;$('#flight').hidden=true}
  function send(){
-   if(moving||!route.path.length)return;
-   moving={started:performance.now(),from:model.start,to:model.end,id:'P'+String(++state.seq).padStart(3,'0')};
+   if(moving||!route.path.length||show.view())return;
+   moving={started:performance.now(),pace:show.speed(),from:model.start,to:model.end,id:'P'+String(++state.seq).padStart(3,'0')};
+   $('#speed').disabled=true;
    state.stats.sent++;record('canvas','change',moving.id+' sent · '+via(route.path),model,route.path);logLine();planner();lessonView();
    function step(time){
      if(!moving)return;
      const total=route.path.length-1;
-     const ratio=state.lite?1:Math.min(1,Math.max(0,(time-moving.started)/(Math.min(6.5,total)*880)));
+     const ratio=state.lite?1:Math.min(1,Math.max(0,(time-moving.started)/(Math.min(6.5,total)*880/moving.pace)));
      const hop=Math.min(total-1,Math.floor(ratio*total)),p=ratio*total-hop;
      const arc=picture.curves[E.pair(route.path[hop],route.path[hop+1])];
      const a=arc.at(p),b=arc.at(p+.001);
@@ -362,7 +381,7 @@
  };
  $('#connect').onclick=()=>linkDialog(null,lesson===2?'H':model.start);
  $('#newDevice').onclick=()=>deviceDialog();
- $('#weights').onclick=e=>{const b=e.target.closest('[data-edge]');if(b)linkDialog(b.dataset.edge)};
+ $('#weights').onclick=e=>{if(show.locked())return show.faultHint();const b=e.target.closest('[data-edge]');if(b)linkDialog(b.dataset.edge)};
  $('#dispatch').onclick=send;
  $('#viewLinks').onclick=listEdges;
  $('#arenaLink').onclick=analyze;
@@ -388,7 +407,7 @@
  $('#fitView').onclick=$('#scale').onclick=()=>setZoom(1,true);
  board.onpointerdown=e=>{
     if(e.button!==0||drag||e.target.closest('[data-edge]'))return;
-    const el=e.target.closest('[data-node]'),n=el&&byId(el.dataset.node);
+    const el=e.target.closest('[data-node]'),n=el&&byId(el.dataset.node);if(n&&show.locked())return;
     if(!n&&zoom<=1)return;
     drag={el,n,x:e.clientX,y:e.clientY,x0:n?n.x:pan.x,y0:n?n.y:pan.y,id:e.pointerId};
     (el||board).setPointerCapture(e.pointerId);
@@ -417,13 +436,19 @@
  };
  $('#hosts').onclick=e=>{
    const el=e.target.closest('[data-node]');
-   if(el&&!el.dataset.suppress)deviceDialog(byId(el.dataset.node));
+   if(el&&!el.dataset.suppress){if(show.locked())return show.faultHint();deviceDialog(byId(el.dataset.node))}
  };
  function resize(){
    const size=[board.clientWidth,board.clientHeight].join('/');
    if(lastLayout===size)return;lastLayout=size;
    landscape($('#stars'));drawSky($('#curtains'));setZoom(zoom);draw();
  }
+ show=presentation({
+   read:()=>({model,route}),picture:()=>picture,bellman:()=>algorithm==='bellman',
+   paint:()=>{refreshScene();draw()},busy:()=>!!moving,notify:info,
+   chip:id=>chip(byId(id)),endLesson:()=>{lesson=0;lessonView();$('#feedback').hidden=true}
+ });
+ $('#settingsBar').onclick=()=>$('#modeNote').click();
  $('#stage').classList.add('boot');
  const finishEntry=()=>$('#stage').classList.remove('boot');
  setTimeout(finishEntry,1650);

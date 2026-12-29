@@ -1,4 +1,260 @@
 'use strict';
+// Keep the editor graph intact during playback.
+function presentation(api){
+  const X=Experiments;
+  const modes={
+    build:['compass','Build','Network editor'],
+    race:['duel','Compare','Route comparison'],
+  };
+  let mode='build', chosen='', index=0, size=0, rate=1;
+  let g, route, alternative, steps, outage, projection;
+  let running=false, clock=0, last=null, job=0, tracks=[], duration=0, wasPlaying=false;
+  const tray=$('#deck'), stage=$('#stage'), panel=$('#inspector');
+  const durationStep=()=>mode==='walk'?2150:3200;
+  const ids=path=>path.join(' → ');
+  const label=id=>id.includes('-')?'Link '+id.replace('-','–'):'Device '+id;
+  const time=r=>r?.path.length?r.delay+' ms':'No route';
+  const chipPath=r=>r.path.map(id=>api.chip(id)).join('<span class="miniArrow">→</span>');
+  const percent=(v,max)=>Math.max(0,Math.min(100,100*v/(max||1)));
+  $('#modeDock').innerHTML=Object.entries(modes).map(([id,[ico,title]])=>
+    `<button data-mode="${id}" aria-pressed="false">${icon(ico)}<span>${title}</span></button>`).join('');
+  all('button[data-mode]').forEach(b=>b.onclick=()=>switchMode(b.dataset.mode));
+  $('#quickRun').onclick=()=>togglePlay();
+  $('#quickStep').onclick=()=>jump(index+1);
+  $('#modeNote').onclick=()=>panel.scrollIntoView({block:'start',behavior:state.lite?'auto':'smooth'});
+  function switchMode(next){
+    if(mode===next)return;
+    if(api.busy()){api.notify('Let the packet arrive before switching views.');return}
+    if(mode==='build')panel.dataset.scroll=panel.scrollTop;
+    api.endLesson();
+    mode=next;chosen='';
+    stage.dataset.mode=panel.dataset.mode=mode;
+    stage.classList.toggle('exploring',mode!=='build');
+    panel.classList.toggle('exploring',mode!=='build');
+    tray.hidden=mode==='build';
+    $('#miniBar').hidden=mode==='build';
+    all('button[data-mode]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.mode===mode));
+    $('#lessonBtn').hidden=mode!=='build';
+    $('#modeNote').hidden=mode==='build';
+    $('#eventsBtn').hidden=mode!=='build';
+    $('#settingsBar').hidden=mode==='build';
+    panel.scrollTop=mode==='build'?Number(panel.dataset.scroll||0):0;
+    rebuild();api.paint();
+  }
+  function setRate(){
+    rate=rate===1 ? 2 : rate===2 ? 0.5 : 1;
+    all('.pace').forEach(el=>el.textContent=rate+'×');
+    api.notify('Playback speed · '+rate+'×');
+  }
+  $('#speed').onclick=setRate;
+  function stop(){
+    cancelAnimationFrame(job);running=false;last=null;job=0;
+  }
+  function clearMarks(){
+    $('#comparisonDots').innerHTML='';
+    stage.classList.remove('failed','finished','inMotion');
+    $('#sceneBadge').hidden=true;
+  }
+  function rebuild(){
+    stop();clearMarks();wasPlaying=false;
+    ({model:g,route}=api.read());
+    clock=0;index=0;steps=[];outage=null;alternative=null;size=0;tracks=[];projection=null;
+    if(mode==='build'){tray.replaceChildren();return}
+    if(mode==='race'){
+      alternative=X.alternative(g,route,api.bellman());
+      if(alternative)tracks=[route,alternative].map(r=>X.legs(g,r));
+      duration=4800;
+    }
+    const hasPlayer=!!(tracks.length||size);
+    const subheading={race:'Compare two paths',walk:'Dijkstra’s algorithm',drill:'Simulated failure'}[mode];
+    const title=modes[mode][2];
+    const controls=`<div class="playbackBox">
+      <div class="playControls">
+      ${mode==='race'?'':'<button id="stepPrev" class="btn" aria-label="Previous step">'+icon('prev')+'</button>'}
+      <button class="primary" id="runShow"></button>
+      ${mode==='race'?'':'<button id="stepNext" class="btn" aria-label="Next step">'+icon('next')+'</button>'}
+      <button id="showSpeed" class="btn pace" title="Change playback speed" aria-label="Change playback speed">${rate}×</button></div>
+      <input type="range" id="seek" aria-label="Playback position" min="0" max="${mode==='race'?1000:size-1}" value="0" step="1">
+      <div class="between"><span id="position"></span><span>${mode==='race'?'Simulated time':'Step by step'}</span></div></div>`;
+    tray.innerHTML=`<section class="showBody">
+      <div class="between showHeader"><h2>${icon(modes[mode][0])}${title}</h2>
+      <button aria-label="Back to editor" id="closeDeck" title="Back to editor">${icon('close')}</button></div>
+      <div class="showSub">${subheading} <span>·</span> ${g.start} → ${g.end}</div>
+      <div id="showIntro"></div>${hasPlayer?controls:''}
+      <div id="report"></div>
+      <button id="backEdit" class="btn full">${icon('build')}Edit network</button>
+      </section>`;
+    $('#quickStep').hidden=mode==='race'||!size;
+    $('#quickRun').hidden=!hasPlayer;
+    $('#closeDeck').onclick=$('#backEdit').onclick=()=>switchMode('build');
+    if(!hasPlayer){
+      const message=route.path.length?'There is only one active path. Add a link to create a second path.':'There is no path between these devices. Check the endpoints and connect the network.';
+      $('#showIntro').innerHTML=`<div class="showCard emptyView">${icon('link')}<h3>${route.path.length?'No second path':'No active route'}</h3><p>${message}</p></div>`;
+      note(message);return;
+    }
+    $('#runShow').onclick=togglePlay;
+    $('#showSpeed').onclick=setRate;
+    if(mode!=='race'){
+      $('#stepPrev').onclick=()=>jump(index-1);
+      $('#stepNext').onclick=()=>jump(index+1);
+    }
+    $('#seek').oninput=e=>jump(+e.target.value);
+    if(mode==='race')racePanel();
+    refresh();
+  }
+  function positionText(){
+    if(mode==='race')return (clock/duration*alternative.delay).toFixed(1)+' / '+alternative.delay+' ms';
+    return 'Step '+(index+1)+' of '+size;
+  }
+  function buttons(){
+    if(!$('#runShow'))return;
+    const done=mode==='race'?clock>=duration:index===size-1;
+    const word=running?'Pause':done?'Replay':clock>0||index>0?'Play':({race:'Race packets',walk:'Play steps',drill:'Run drill'})[mode];
+    $('#runShow').disabled=mode!=='race'&&size===1;
+    $('#quickRun').disabled=$('#runShow').disabled;
+    $('#runShow').innerHTML=icon(running?'pause':done?'reset':'play')+word;
+    $('#quickRun').innerHTML=icon(running?'pause':done?'reset':'play')+word;
+    stage.classList.toggle('inMotion',running);
+    if(mode!=='race'){
+      $('#stepPrev').disabled=index===0;
+      $('#stepNext').disabled=$('#quickStep').disabled=done;
+    }
+    stage.classList.toggle('finished',done);
+  }
+  function note(text){
+    if($('#modeNote').textContent!==text)$('#modeNote').textContent=text;
+    if($('#miniTitle').textContent!==modes[mode][2])$('#miniTitle').textContent=modes[mode][2];
+  }
+  function refresh(){
+    if(mode==='race'){
+      projection={path:route.path,alternate:alternative.path};
+      updateRace();
+    }
+    if(mode!=='race')$('#seek').value=index;
+    $('#position').textContent=positionText();
+    buttons();
+  }
+  function jump(value){
+    if(!$('#runShow'))return;
+    stop();
+    if(mode==='race')clock=value*duration/1000;
+    else{index=Math.max(0,Math.min(size-1,value));clock=0}
+    refresh();api.paint();
+  }
+  function togglePlay(){
+    if(!$('#runShow'))return;
+    if(running){stop();buttons();return}
+    if(mode==='race'?clock>=duration:index===size-1)jump(0);
+    running=true;last=null;
+    buttons();job=requestAnimationFrame(tick);
+  }
+  function tick(now){
+    if(!running)return;
+    const elapsed=last===null?0:Math.max(0,now-last);last=now;
+    clock+=elapsed*rate;
+    if(mode==='race'){
+      if(clock>=duration){clock=duration;stop()}
+      updateRace();
+      if(!running)buttons();
+    }else if(clock>=durationStep()){
+      clock=0;index=Math.min(index+1,size-1);
+      if(index===size-1)stop();
+      refresh();api.paint();
+    }
+    if(running)job=requestAnimationFrame(tick);
+  }
+  function racePanel(){
+    const diff=alternative.delay-route.delay;
+    $('#showIntro').innerHTML=`<div class="raceRows">${[route,alternative].map((r,i)=>`
+      <div class="raceLane ${i?'goldLane':''}"><div class="between"><strong>${i?'Alternative':'Active route'}</strong><b>${time(r)}</b></div>
+      <div class="chipRoute">${chipPath(r)}</div><div class="progressLane"><div></div></div></div>`).join('')}</div>`;
+    $('#comparisonDots').innerHTML=[0,1].map(i=>`<div class="runner ${i?'goldLane':''}">${icon('send')}</div>`).join('');
+    $('#report').innerHTML=`<div class="resultBox"><strong>${diff?'The active route saves '+diff+' ms':'Both paths cost the same'}</strong><p>${diff?'The next cheapest path costs '+alternative.delay+' ms.':'The two paths tie at '+route.delay+' ms.'} The packets start together. Each weight adds one simulated millisecond.</p></div><p class="footHint">Select a weight on the diagram to compare again.</p>`;
+    note('Two paths · '+time(route)+' and '+time(alternative));
+  }
+  function updateRace(){
+    const elapsed=clock>=duration?alternative.delay:clock/duration*alternative.delay;
+    const pos=$('#position');
+    const stamp=positionText();
+    if(pos.textContent!==stamp)pos.textContent=stamp;
+    $('#seek').value=Math.round(1000*clock/duration);
+    const lanes=all('.raceLane');
+    tracks.forEach((track,i)=>{
+      const r=i?alternative:route;
+      const portion=percent(elapsed,r.delay);
+      lanes[i].querySelector('.progressLane div').style.transform='scaleX('+portion/100+')';
+      lanes[i].classList.toggle('arrived',portion>=100);
+    });
+    if(clock===duration)note(route.delay===alternative.delay?'Tie · Both paths took '+time(route):'Both delivered · Active route won by '+(alternative.delay-route.delay)+' ms');
+    else if(elapsed>=route.delay)note('Active route delivered · Waiting for the other packet');
+    else if(clock>0)note('Racing packets · Time follows the link weights');
+    else note('Two paths · '+time(route)+' and '+time(alternative));
+    placeRunners();
+  }
+  function placeRunners(){
+    if(mode!=='race'||!tracks.length||!api.picture())return;
+    const elapsed=clock>=duration?alternative.delay:clock/duration*alternative.delay;
+    all('.runner').forEach((el,i)=>{
+      el.hidden=!clock||state.lite||elapsed>=(i?alternative:route).delay;
+      if(el.hidden)return;
+      const leg=X.locate(tracks[i],elapsed);
+      const curve=api.picture().curves[leg.id];
+      if(!curve)return;
+      const reverse=curve.from!==leg.from;
+      const t=reverse?1-leg.t:leg.t;
+      const p=curve.at(t),q=curve.at(t+(reverse?-.001:.001));
+      const angle=Math.atan2(q.y-p.y,q.x-p.x);
+      const offset=tracks[1-i].some(part=>part.id===leg.id)?(i?10:-10):0;
+      el.style.transform=`translate(${p.x-Math.sin(angle)*offset}px,${p.y+Math.cos(angle)*offset}px) translate(-50%,-50%) rotate(${angle*180/Math.PI+45}deg)`;
+    });
+  }
+  function afterDraw(){
+    if(mode==='build'||!projection)return;
+    placeRunners();
+    const step=projection.step;
+    for(const host of all('#hosts .host')){
+      const id=host.dataset.node;
+      host.classList.toggle('visiting',step?.node===id);
+      host.classList.toggle('visited',!!step?.settled.includes(id));
+      host.classList.toggle('faultHost',projection.failed===id);
+      const badge=host.querySelector('.nodeCost');
+      if(step){
+        host.classList.toggle('rightSide',api.picture().points[id].x>api.picture().w*.8);
+        badge.hidden=false;
+        badge.textContent=step.dist[id]===undefined?'—':Number.isFinite(step.dist[id])?step.dist[id]+' ms':'∞';
+      }
+    }
+    const data=$('#sceneBadge');
+    data.hidden=false;
+    data.innerHTML=mode==='race'?'<span>Active · '+time(route)+'</span><span>Alternative · '+time(alternative)+'</span>':'';
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden&&running){stop();buttons()}
+  });
+  window.addEventListener('motionchange',placeRunners);
+  document.addEventListener('keydown',e=>{
+    if(mode==='build'||$('#popup').open||e.ctrlKey||e.altKey||e.metaKey||e.target.closest('select,input,textarea'))return;
+    if(e.key==='Escape'){switchMode('build');return}
+    if(!$('#runShow'))return;
+    if(e.code==='Space'&&!e.target.closest('button,a')){e.preventDefault();togglePlay()}
+    if(mode!=='race'&&['ArrowLeft','ArrowRight'].includes(e.key)){
+      e.preventDefault();jump(index+(e.key==='ArrowRight'?1:-1));
+    }
+  });
+  $('#popup').addEventListener('beforetoggle',ev=>{
+    if(ev.newState==='open'&&running){stop();buttons();wasPlaying=true}
+    else if(ev.newState==='closed'&&wasPlaying){
+      wasPlaying=false;
+      if($('#runShow')&&!running)togglePlay();
+    }
+  });
+  stage.dataset.mode=panel.dataset.mode=mode;
+  $('button[data-mode=build]').setAttribute('aria-pressed','true');
+  return {rebuild,afterDraw,view:()=>projection,edit:()=>switchMode('build'),speed:()=>rate,
+    locked:()=>mode==='drill'&&!!outage,
+    faultHint:()=>api.notify('Return to Build to edit the network during a drill.')};
+}
+
 // The light curtains are rasterized once per screen size. Only their composite
 // layer moves, keeping the packet animation independent of background detail.
 function drawSky(canvas){

@@ -22,7 +22,7 @@ def build():
         if script in ('studio','field','mesh'):
             extra+='<script src="devices.js"></script>'
         if script=='studio':
-            extra+='<script src="topology.js"></script><script src="show.js"></script>'
+            extra+='<script src="topology.js"></script><script src="experiments.js"></script><script src="show.js"></script>'
         if script=='live':extra+='<script src="wire.js"></script>'
         if script=='field':
             extra+='<link rel="stylesheet" href="field.css"><script src="wire.js"></script>'
