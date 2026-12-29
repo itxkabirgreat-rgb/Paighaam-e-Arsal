@@ -12,7 +12,7 @@ const Engine=(()=>{
     });
     return adj;
   };
-  function shortest(adj,s,t,bf=false){
+  function shortest(adj,s,t,bf=false,visit=null){
     const nodes=Object.keys(adj).sort(),dist=Object.fromEntries(nodes.map(n=>[n,Infinity])),prev={};
     let steps=[],checks=0;
     if(adj[s]){
@@ -36,10 +36,12 @@ const Engine=(()=>{
           for(const u of nodes)if(!visited.has(u)&&dist[u]<best){next=u;best=dist[u]}
           if(next===null)break;
           visited.add(next);steps.push('Visit '+next+' at '+best+' ms');
+          const improved=[];
           for(const [v,e] of adj[next]){
             checks++;
-            if(best+e.delay<dist[v]){dist[v]=best+e.delay;prev[v]=next}
+            if(best+e.delay<dist[v]){dist[v]=best+e.delay;prev[v]=next;if(visit)improved.push(v)}
           }
+          if(visit)visit({node:next,settled:[...visited],dist:{...dist},parents:{...prev},improved});
         }
       }
     }
