@@ -1,11 +1,12 @@
 'use strict';
-// Keep the editor graph intact during playback.
+// The three presentation views never write to the editable graph.
 function presentation(api){
   const X=Experiments;
   const modes={
     build:['compass','Build','Network editor'],
     race:['duel','Compare','Route comparison'],
     walk:['trace','Dijkstra','Dijkstra walkthrough'],
+    drill:['bolt','Outage drill','Outage drill']
   };
   let mode='build', chosen='', index=0, size=0, rate=1;
   let g, route, alternative, steps, outage, projection;
@@ -67,6 +68,9 @@ function presentation(api){
       duration=4800;
     }else if(mode==='walk'){
       steps=X.walk(g).frames;size=steps.length;
+    }else{
+      outage=X.drill(g,route,chosen,api.bellman());
+      if(outage){size=4;chosen=outage.fault}
     }
     const hasPlayer=!!(tracks.length||size);
     const subheading={race:'Compare two paths',walk:'Dijkstra’s algorithm',drill:'Simulated failure'}[mode];
@@ -104,6 +108,7 @@ function presentation(api){
     $('#seek').oninput=e=>jump(+e.target.value);
     if(mode==='race')racePanel();
     if(mode==='walk')walkPanel();
+    if(mode==='drill')drillPanel();
     refresh();
   }
   function positionText(){
@@ -134,6 +139,7 @@ function presentation(api){
       projection={path:route.path,alternate:alternative.path};
       updateRace();
     }else if(mode==='walk')updateWalk();
+    else updateDrill();
     if(mode!=='race')$('#seek').value=index;
     $('#position').textContent=positionText();
     buttons();
@@ -232,6 +238,32 @@ function presentation(api){
     }).join('');
     note('Visit '+id+' at '+step.dist[id]+' ms · '+text);
   }
+  function drillPanel(){
+    $('#showIntro').innerHTML=`<label class="faultChoice">Simulate losing<select id="fault">${outage.targets.map(t=>`<option value="${t}" ${t===chosen?'selected':''}>${label(t)}</option>`).join('')}</select></label>
+    <div class="showCard" aria-live="polite" id="stepExplanation"></div>`;
+    $('#fault').onchange=e=>{chosen=e.target.value;rebuild();api.paint()};
+    $('#report').innerHTML=`<h3>Drill timeline</h3><div id="timeline"></div><p class="footHint">This is a preview. Your saved network and delivery totals stay unchanged.</p>`;
+  }
+  function updateDrill(){
+    const cut=index===1||index===2;
+    const {backup,fault,disrupted}=outage;
+    const blocked=!backup.path.length;
+    const path=index===1?[]:index===2?backup.path:route.path;
+    const names=['Original route',label(fault)+' offline',blocked?'No backup path':'Backup route','Connection restored'];
+    const detail=[
+      ids(route.path)+' · '+time(route)+'. Watch what happens when '+label(fault).replace(/^./,c=>c.toLowerCase())+' goes down.',
+      'The current path has broken. Check which remaining links can reach '+g.end+'.',
+      blocked?'The destination is isolated from '+g.start+'. Delivery must wait for a link to return.':
+      ids(backup.path)+' · '+time(backup)+'. '+(backup.delay===route.delay?'The new path costs the same.':'The detour adds '+(backup.delay-route.delay)+' ms.'),
+      label(fault)+' is back. The original path costs '+time(route)+'.'
+    ];
+    projection={path,display:cut?disrupted:g,failed:cut?fault:'',waiting:index===1};
+    stage.classList.toggle('failed',cut);
+    $('#stepExplanation').innerHTML=`<small>Phase ${index+1} of 4</small><h3>${names[index]}</h3><p>${detail[index]}</p>`;
+    $('#timeline').innerHTML=names.map((n,i)=>`<button data-frame="${i}" aria-current="${index===i}"><span>${i+1}</span>${n}${i<index?icon('check'):''}</button>`).join('');
+    all('[data-frame]').forEach(el=>el.onclick=()=>jump(+el.dataset.frame));
+    note(names[index]+' · '+detail[index]);
+  }
   function afterDraw(){
     if(mode==='build'||!projection)return;
     placeRunners();
@@ -251,7 +283,8 @@ function presentation(api){
     const data=$('#sceneBadge');
     data.hidden=false;
     data.innerHTML=mode==='race'?'<span>Active · '+time(route)+'</span><span>Alternative · '+time(alternative)+'</span>':
-      mode==='walk'?'<span>Visit '+step.node+' · '+step.dist[step.node]+' ms</span><span>'+step.settled.length+' settled</span>':'';
+      mode==='walk'?'<span>Visit '+step.node+' · '+step.dist[step.node]+' ms</span><span>'+step.settled.length+' settled</span>':
+      '<span>Drill · '+(projection.failed?label(projection.failed)+' offline':'Connected')+'</span><span>'+(projection.waiting?'Checking paths':time(index===2?outage.backup:route))+'</span>';
   }
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden&&running){stop();buttons()}
