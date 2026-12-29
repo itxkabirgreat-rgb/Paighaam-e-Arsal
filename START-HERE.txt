@@ -1,5 +1,17 @@
 PAIGHAAM-E-ARSAL  /  NETWORK LAB
 
+PRESENTATION  /  No installation needed for the simulator
+
+Extract All, open the folder and double-click Start-Simulator.html.
+In the default example, use the four buttons under the diagram.
+1. Compare > Race packets. Watch the 7 ms route beat the 11 ms route.
+2. Dijkstra > Play steps. Pause to explain how the distances change.
+3. Outage drill > Run drill. B fails and the backup route takes over.
+4. Build returns to editing. The bookmark near Connect saves diagrams
+   in this browser. Use the color circle to choose the gradient theme or reduce motion.
+
+For a video call keep your laptop online. The outage drill is simulated.
+
 QUICK DEMO  /  No setup needed
 
 Extract the ZIP. Double-click Start-Simulator.html and open Guided build.

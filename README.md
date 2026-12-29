@@ -14,6 +14,23 @@ Select any number on a link to edit it. In the simulator, each unit represents o
 
 Select **Mesh network → Build your own** to begin with two unconnected devices. Add up to 16 simulated devices in total. The theme button changes colors and motion. Use **All tools** to access the original Mesh routing, Hybrid relay, Message queue and other exercises.
 
+## Present the same network in four views
+
+The controls under the map work with your current simulated devices. Use the bookmark beside **Connect** to save up to eight named diagrams in the same browser on this device. Browser storage is specific to the site address and browser profile. Save your work before loading another example. Use **Undo** to recover the previous drawing.
+
+| View | Try it on the default graph |
+|---|---|
+| **Build** | Select the A–B weight, change it from 2 to 9 and watch the path change. Use Undo. |
+| **Compare** | Press **Race packets**. The mint path via B and E costs 7 ms. The gold path via D costs 11 ms. Each link takes time proportional to its weight during this race. |
+| **Dijkstra** | Choose **Play steps**. Each step shows the current device, its best distance from the source and any newly improved estimates. The walkthrough stops when the destination is settled or all reachable devices have been visited. |
+| **Outage drill** | Choose a relay or link on the active path and press **Run drill**. The four stages show the starting path, a failure, a detour or loss of connectivity, and recovery. The preview leaves your graph and delivery statistics unchanged. |
+
+Use the **1×** button to cycle through 2×, 0.5× and 1×. Pause, use the slider, or step through the walkthrough and drill with the arrow buttons. On narrow screens use **Details** to see the controls below the diagram. Use **Build** or Escape to return to editing.
+
+Use **Appearance** for the gradient, violet, blue and red palettes or **Reduce motion**. The animated packets are illustrative. The race shows simulated delay. The physical phone experiment has its own link scores.
+
+**How the race finds the alternative.** A different simple route must skip at least one link from the active route. The simulator temporarily excludes each active-path link in turn, runs the chosen routing algorithm, then keeps the cheapest candidate. It can share some links with the first path. If two routes have the same total weight, both packets finish together.
+
 ## Test real phones
 
 In **Device map**, the laptop is **A**, the relay is **B** and the receiver is **C**. Phones **D** and **E** are optional. The device map uses its own network and live scores. Drawing a link in the simulator does not pair hardware.

@@ -17,7 +17,7 @@ For a video call, keep the laptop online. **Through relay** sends by Bluetooth f
 You need Windows 11, Python 3.11 or newer (3.12 recommended), a laptop with BLE, and two Android 8+ phones. B needs Bluetooth Low Energy advertising support. You need an ordinary private Wi-Fi network where devices can reach each other. No cloud service is required.
 
 1. Install Python from [python.org](https://www.python.org/downloads/windows/) if needed. Enable the Python launcher during setup.
-2. Open the extracted **Paighaam-Network-Lab** folder in your editor. In the PowerShell terminal run the command below, or double-click the same file in Explorer.
+2. Open the extracted **Paighaam-e-Arsal-v2.0** folder in your editor. In the PowerShell terminal run the command below, or double-click the same file in Explorer.
 
 ```powershell
 .\Start-Paighaam.bat
