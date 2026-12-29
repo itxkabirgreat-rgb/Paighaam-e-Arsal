@@ -66,4 +66,12 @@ body.liteMode *,body.liteMode *:before,body.liteMode *:after{animation:none!impo
 body.liteMode .hardware .screenGlint{display:none}
 #inspector #arenaLink{justify-content:center}
 #stage .hovercraft .screenGlint{pointer-events:none}
+@media(max-width:520px){
+ #stage #viewport{top:14%;bottom:17%}
+ #stage .host .hostName{top:79%}
+ #stage .host .hardware{top:-15%}
+}
+
+/* Keep offset number labels visually attached to short links. */
+#lines .leader{stroke:#c5cdea;stroke-width:1.3;opacity:.88;stroke-dasharray:none}
 html:is([data-theme=gradient],[data-theme=violet]) #space{filter:none}

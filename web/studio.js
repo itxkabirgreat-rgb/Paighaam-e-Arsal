@@ -156,7 +156,7 @@
    const w=board.clientWidth,h=board.clientHeight;
    if(!w||!h)return;
    const narrow=w<555;
-   const unit=Math.min(w/(narrow?4.7:8.2),h/(narrow?5.4:4.65),148)*Math.min(1,Math.sqrt(8/model.nodes.length));
+   const unit=Math.min(w/(narrow?4.7:8.2),h/(narrow?5.85:4.65),148)*Math.min(1,Math.sqrt(8/model.nodes.length));
    camera.style.setProperty('--unit',Math.max(44,unit)+'px');
    const left=Math.max(46,unit*.57),top=Math.max(50,unit*.77),bottom=Math.max(45,unit*.49);
    const points={};
@@ -166,6 +166,10 @@
    picture={points,w,h,curves:{}};
    const active=new Set(route.path.slice(1).map((n,i)=>E.pair(route.path[i],n)));
    const taken=Object.values(points).map(({x,y})=>({x,y:y-unit*.11,w:unit*.49+8,h:unit*.52+8}));
+   if(narrow){
+     // Reserve the area below every display for its name tag on small screens.
+     for(const {x,y} of Object.values(points))taken.push({x,y:y+.32*unit+11,w:37,h:12});
+   }
    const wires=[],weights=[];
    function weightPoint(a,b,curve){
      const x=b.x-a.x,y=b.y-a.y,length=Math.hypot(x,y)||1;
@@ -176,7 +180,7 @@
          let cost=Math.abs(normal)+Math.abs(t-.5)*50;
          if(px<22||py<18||px>w-22||py>h-18)cost+=1000;
          for(const box of taken){
-           const dx=box.w+15-Math.abs(box.x-px),dy=box.h+14-Math.abs(box.y-py);
+           const dx=box.w+(narrow?12:15)-Math.abs(box.x-px),dy=box.h+(narrow?12:14)-Math.abs(box.y-py);
            if(dx>0&&dy>0)cost+=90+Math.min(dx,dy);
          }
          if(cost<score){score=cost;best={x:px,y:py,t,normal}}
