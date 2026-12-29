@@ -33,7 +33,7 @@ def build():
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#090b16">
 <meta name="description" content="{description}">
-<title>{title} · Paighaam-e-Arsal</title>
+<title>{title} · Paighaam-e-Arsal v2.0</title>
 <link rel="icon" href="plane.svg">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="workspace.css">

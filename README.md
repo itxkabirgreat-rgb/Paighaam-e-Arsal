@@ -1,4 +1,4 @@
-# Paighaam-e-Arsal
+# Paighaam-e-Arsal v2.0
 
 A Python and Android classroom project about delivering a message across a changing network. Try a simulated network in the browser or send a real message from Windows through Android phones.
 

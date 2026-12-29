@@ -1,4 +1,4 @@
-PAIGHAAM-E-ARSAL  /  NETWORK LAB
+PAIGHAAM-E-ARSAL  /  v2.0
 
 PRESENTATION  /  No installation needed for the simulator
 
