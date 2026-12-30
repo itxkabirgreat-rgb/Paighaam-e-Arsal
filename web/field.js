@@ -95,7 +95,7 @@ async function startMap(){
     data.edges.push({a:'A',b:demoTarget,type:'ble',cost:7,on:false},{a:'A',b:demoTarget,type:'wifi',cost:1,on:false});
   }
   function setup(){
-    modal('Connect devices','<ol class="instructions"><li>Run Start-Paighaam.bat on Windows. Choose My phones and name your laptop.</li><li>Choose Add device. On each phone open Paighaam Mesh, give it a unique name, enter the shared code and tap Join room. Leave the screen open.</li><li>Click Scan. Select the receiver and a route. Auto-refresh collects phone replies.</li><li>Choose Bluetooth on the relay and receiver for a two-hop Bluetooth demonstration. Wi-Fi only needs a shared private network.</li></ol>');
+    modal('Connect devices','<ol class="instructions"><li>Run Start-Paighaam.bat on Windows. Choose My phones and name your laptop.</li><li>Choose Add device. On each phone open Paighaam Mesh, give it a unique name, enter the shared code and tap Join room. Keep the room active. The code works the same whichever device generated it.</li><li>Click Scan. Select the receiver and a route. Auto-refresh collects phone replies.</li><li>Choose Bluetooth on the relay and receiver for a two-hop Bluetooth demonstration. Wi-Fi only needs a shared private network.</li></ol>');
   }
   function addDevice(){
     if(real){
@@ -103,17 +103,12 @@ async function startMap(){
       if(!/^\d{8}$/.test(code.value)){
         clearRoom();code.value=String(10000000+crypto.getRandomValues(new Uint32Array(1))[0]%90000000);render();
       }
-      modal('Add a phone','<p>Open Paighaam Mesh on another phone. Give it a unique name and use this room code.</p><h2 class="joinCode">'+code.value+'</h2><p>Choose Automatic, Bluetooth or Wi-Fi, then tap <b>Join room</b>. Keep the app open. An existing phone updates its entry when scanned again.</p><button id="joinScan" class="primary">Scan for devices</button>');
+      modal('Add a phone','<p>Open Paighaam Mesh on another phone. Give it a unique name and use this room code.</p><h2 class="joinCode">'+code.value+'</h2><p>Choose Automatic, Bluetooth or Wi-Fi, then tap <b>Join room</b>. The room can stay active in the background. An existing phone updates its entry when scanned again.</p><button id="joinScan" class="primary">Scan for devices</button>');
       $('#joinScan').onclick=()=>{popup.close();dispatch('scan')};
       return;
     }
     modal('Add device','<form id="newNode"><label>Device name<input id="newName" maxlength="24" required></label><label>Connect through<select id="parent">'+options(['A',...ids()].map(n=>[n,label(n)]))+'</select></label><div class="two"><label>Connection<select id="kind">'+modes()+'</select></label><label>Weight<input type="number" id="cost" min="1" max="99" required value="2"></label></div><p id="addError" class="negative" role="alert"></p><button class="primary">Add device</button></form>');
     $('#kind').options[0].remove();
-    $('#parent').onchange=()=>{
-      const remote=$('#parent').value!=='A';
-      $('#kind').options[1].disabled=remote;
-      if(remote)$('#kind').value='ble';
-    };
     $('#newNode').onsubmit=e=>{
       e.preventDefault();
       const value=$('#newName').value.trim(),error=invalid(value);
@@ -157,9 +152,9 @@ async function startMap(){
       ${real?`<label>Room code<input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="8 shared digits"></label>
         <label>Phone IP · optional<input id="hint" maxlength="15" placeholder="Optional IPv4"></label>
         <button id="scan" class="primary">${icon('radio')} Scan</button>
-        <label class="check"><input id="autoScan" type="checkbox"> Auto-refresh</label>`:''}
+        <label class="check"><input id="autoScan" type="checkbox" checked> Auto-refresh</label>`:''}
       </div><section id="problems" role="status" hidden></section>
-      <div class="fieldLayout"><section class="mapCard">
+      <div id="scanHint" role="status" hidden></div><div class="fieldLayout"><section class="mapCard">
         <div class="world fieldSky"><canvas class="night"></canvas><div id="circuit"></div><span id="fieldBadge"></span><button class="btn" id="linkView" hidden>Show all links</button><div class="keyLinks">${icon('bt')} Bluetooth ${icon('wifi')} Wi-Fi</div></div>
         <div class="between mapHeader"><div><small id="routeLabel">Selected route</small><h2 id="chosen"></h2></div><button class="textBtn" id="compare">Compare paths ${icon('arrow')}</button></div>
         <div id="rationale"></div><div id="topologyCount" role="status" aria-live="polite"></div>
@@ -204,7 +199,7 @@ async function startMap(){
       $('#show').onclick=()=>{const el=$('#key');el.type=el.type==='password'?'text':'password';$('#show').textContent=el.type==='text'?'Hide':'Show'};
       $('#scan').onclick=()=>dispatch('scan');
       $('#autoScan').onchange=()=>{auto=$('#autoScan').checked;clearTimeout(timer);if(auto)dispatch('scan')};
-      $('#pin').oninput=()=>{clearRoom();$('#hint').value='';$('#letter').value='';$('#key').value='';auto=false;$('#autoScan').checked=false;clearTimeout(timer);render()};
+      $('#pin').oninput=()=>{clearRoom();$('#hint').value='';$('#letter').value='';$('#key').value='';auto=false;clearTimeout(timer);render()};
     }else $('#reset').onclick=layout;
     if(!real)selection=demoTarget;
     render();
@@ -260,7 +255,8 @@ async function startMap(){
       shown.add(key);
       const [x,y]=pos[e.a],[xx,yy]=pos[e.b],mid=(x+xx)/2;
       const duplex=(!dense||showAll)&&links.some(l=>l.type!==e.type&&l.a===e.a&&l.b===e.b&& (real||l.on));
-      const cx=mid+(duplex?(e.type==='wifi'?58:-58):0),cy=(y+yy)/2-(y===yy?94:0);
+      const separation=duplex?(e.type==='wifi'?1:-1):0;
+      const cx=mid+(y===yy?0:separation*58),cy=(y+yy)/2-(y===yy?80+separation*45:0);
       const d='M'+x+','+y+' Q'+cx+','+cy+' '+xx+','+yy;
       wires+='<path d="'+d+'" class="'+(e.active?'flow':e.good?'standby':'broken')+'"/>';
       if(e.active&&!state.lite)wires+='<path d="'+d+'" class="moving"/><circle r="4" fill="#fff"><animateMotion dur="2.4s" path="'+d+'" repeatCount="indefinite"/></circle>';
@@ -308,8 +304,17 @@ async function startMap(){
     const reachable=peers.filter(id=>preview[id]),count=reachable.length;
     const links=data.edges.filter(e=>e.on&&data.nodes[e.b]?.online&&(e.a==='A'||data.nodes[e.a]?.online));
     $('#fieldBadge').textContent=real?(busy?'Checking…':data.scanned?'Live map':'Waiting'):'Simulation';
-    $('#topologyCount').textContent=count+' of '+peers.length+' phones reachable with your choices · '+links.length+' active or reported links';
+    const linkCount=new Set(links.map(e=>[e.a,e.b].sort().join(':')+e.type)).size;
+    $('#topologyCount').textContent=count+' of '+peers.length+' phones reachable with your choices · '+linkCount+' active or reported links';
     $('#connection').textContent=real?(busy?'Contacting devices…':data.scanned?'Last scan · '+timeOf(data.scanned):'Ready to add phones'):'Practice network';
+    const hint=$('#scanHint');
+    hint.hidden=!real;
+    if(real){
+      const state=busy?'Checking devices…':!data.scanned?'Enter the room code and press Scan.':
+        auto?'Auto-refresh is on. Keep this tab visible for phone replies.':'Auto-refresh is off. Press Scan to collect replies and check links.';
+      hint.textContent=state+' '+(!count&&data.scanned?'No confirmed route. Check Devices on each phone. Open Connection log below for the latest result.':
+        'The code identifies a room. Each line represents a link observed by a device.');
+    }
     $('#chosen').textContent=p?pretty(p.route):n?'No route to '+label(n):'Add your first phone';
     $('#chosen').className=p?'ok':n?'warn':'';
     $('#rationale').textContent=p?p.kinds.map(radio).join(' → ')+' · '+p.cost+' points'+(p.penalty?' including '+p.penalty+' battery points':''):
@@ -321,7 +326,9 @@ async function startMap(){
       const failures=direct.filter(e=>!e.on).map(e=>radio(e.type)+' · '+linkReason(e));
       const status=available?preview[id].kinds.map(radio).join(' → ')+' · '+o.reason:
         o.online?'No path matches the selected connections.':o.reason;
-      const why=[status,...failures.filter(x=>!x.endsWith(o.reason))].join(' ');
+      const nearby=links.filter(e=>e.a===id).map(e=>label(e.b)+' ('+radio(e.type)+')');
+      const why=[status,...failures.filter(x=>!x.endsWith(o.reason)),
+        nearby.length?'Nearby · '+nearby.join(', ')+'.':'',o.lastSeen?'Last seen '+timeOf(o.lastSeen):''].join(' ');
       return '<div class="peerCard"><button class="item full phoneRow" data-row="'+id+'"><span><strong>'+esc(label(id))+'</strong><small>'+esc(why)+'</small></span><strong class="'+(available?'ok':'negative')+'">'+(available?o.battery==null?'Online':o.battery+'%':o.conflict?'Rename':o.paused?'Paused':'Unavailable')+'</strong></button>'+
         '<select aria-label="Connection for '+esc(label(id))+'" data-pref="'+id+'">'+modes()+'</select></div>';
     }).join('')||'<p>Join a room on your phone, then scan.</p>';
@@ -336,12 +343,12 @@ async function startMap(){
     $('#problems').textContent=data.issues.join(' · ');
     $('#dispatchStatus').textContent=note||(real?'Only a destination receipt confirms delivery.':'Simulated deliveries stay in this tab.');
     $('#chat').innerHTML=messages.map(m=>'<article class="'+(m.inbound?'incoming':'outgoing')+'"><small>'+esc(m.by)+' · '+timeOf(m.time)+'</small><div>'+esc(m.text)+'</div><small>'+esc(m.detail)+'</small></article>').join('')||
-      '<p>'+(real?'Incoming messages appear here on Scan or Auto-refresh.':'Send a simulated message to see its route here.')+'</p>';
+      '<p>'+(real?'Enable Auto-refresh to collect replies while this tab is visible, or click Scan.':'Send a simulated message to see its route here.')+'</p>';
     $('#packetDetail').textContent=receipts.length?lastText:'';
     $('#receipts').innerHTML=receipts.map(r=>'<div class="receipt '+(r.ok?'ok':'negative')+'"><b>'+esc(r.ok?r.display:label(r.target)+' · Unconfirmed')+'</b><small>'+esc(r.ok?(real?'Confirmed':'Simulated')+' · '+r.id.slice(-6)+' · '+r.kinds.map(radio).join(' → '):r.reason)+'</small></div>').join('');
     if(!real)demoControls();
     draw();
-    for(const el of all('#addDevice,#laptop,#batch,[data-pref],[data-phone],[data-row],#scan,#pin,#hint,#key,#gen,#dest,#choice,#savePower,#letter,#example,#devices,#compare,#sos,#sendNow'))el.disabled=busy;
+    for(const el of all('#addDevice,#laptop,#batch,[data-pref],[data-phone],[data-row],#scan,#pin,#hint,#key,#gen,#dest,#choice,#savePower,#example,#devices,#compare,#sos,#sendNow'))el.disabled=busy;
     $('#sendNow').disabled=busy||!p;
     $('#sos').disabled=busy||!count;
   }
@@ -360,6 +367,7 @@ async function startMap(){
     note=results.length?count+' of '+results.length+(real?' confirmed.':' simulated.'):'No reachable phone.';
   }
   async function collect(incoming,key){
+    const fresh={};
     for(const m of incoming||[]){
       if(acks[m.source]===m.id)continue;
       try{
@@ -371,12 +379,14 @@ async function startMap(){
           body=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12),additionalData:new TextEncoder().encode(m.id)},aes,raw.slice(12)));
         }else if(key)throw Error();
         acks[m.source]=m.id;
+        fresh[m.source]=m.id;
         toast('Message received from '+label(m.source));
         messages.unshift({by:label(m.source),text:body,detail:pretty(m.route)+' · Received',time:Date.now(),inbound:true});
         messages.length=Math.min(60,messages.length);
         record('live','ok','Received from '+label(m.source)+' · '+m.id.slice(-6),null,m.route.map(label));
       }catch{data.issues.push('Check the shared key for '+label(m.source)+' and scan again to collect its reply.')}
     }
+    return fresh;
   }
   async function dispatch(action){
     if(busy)return;
@@ -394,6 +404,7 @@ async function startMap(){
     clearTimeout(timer);
     const pin=$('#pin').value,ip=$('#hint').value.trim(),key=$('#key').value.trim();
     if(!/^[0-9]{8}$/.test(pin)){auto=false;$('#autoScan').checked=false;return toast('Enter all eight room digits.')}
+    if(action==='scan')auto=$('#autoScan').checked;
     const msg={action,pin,ip,laptop,acks,prefs,mode:$('#choice').value,dest:$('#dest').value,smart:$('#savePower').checked};
     busy=true;note=action==='scan'?'Scanning nearby phones…':'Waiting for a receipt…';
     if(action!=='scan')receipts=[];
@@ -410,15 +421,21 @@ async function startMap(){
       }
       data=await postAPI('mesh',msg);
       for(const n of ids())if(aliases[n]&&invalid(aliases[n],n))delete aliases[n];
-      await collect(data.incoming,key);
+      const fresh=await collect(data.incoming,key);
+      if(Object.keys(fresh).length){
+        try{
+          const ack=await postAPI('mesh',{action:'ack',pin,laptop,acks:fresh});
+          if(ack.confirmed.length!==Object.keys(fresh).length)data.issues.push('Message received. A receipt will be retried on Scan.');
+        }catch{data.issues.push('Message received. Scan again to confirm it to the phone.')}
+      }
       if(action==='scan')note=data.issues.length?'Check connection details below.':'Scan complete.';
       else sent(data.results,body);
     }catch(e){
       note=e.message;addLog('Request failed · '+e.message);
-      if(action==='scan'){data.edges=[];for(const o of Object.values(data.nodes)){o.online=false;o.reason='Status unavailable. '+e.message}}
+      if(action==='scan' && !/already in progress/i.test(e.message)){data.edges=[];for(const o of Object.values(data.nodes)){o.online=false;o.reason='Status unavailable. '+e.message}}
     }finally{
       busy=false;render();
-      if(auto&&!document.hidden)timer=setTimeout(()=>dispatch('scan'),12000);
+      if(auto&&!document.hidden)timer=setTimeout(()=>dispatch('scan'),6500);
     }
   }
   layout();

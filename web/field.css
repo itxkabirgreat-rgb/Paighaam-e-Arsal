@@ -71,3 +71,4 @@
 #linkView{position:absolute;top:8px;right:9px;font-size:12px;min-height:28px;padding:4px 10px;z-index:3}
 #linkView[hidden]{display:none}
 #circuit .device .nameplate strong{white-space:nowrap}
+#scanHint{font-size:14px;line-height:1.55;color:var(--m);margin:0 4px 14px}

@@ -47,8 +47,10 @@ with sync_playwright() as pl:
     assert len(page.inner_text('.joinCode'))==8
     page.click('#closePopup')
     page.fill('#pin',room)
+    assert page.is_checked('#autoScan')
     page.click('#scan')
     page.wait_for_selector('[data-row]')
+    assert 'Auto-refresh is on' in page.inner_text('#scanHint')
     print(page.inner_text('#topologyCount'))
     assert page.locator('[data-row]').count()==6
     assert 'پیغام received' in page.inner_text('#chat')
