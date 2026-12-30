@@ -2,6 +2,29 @@
 
 A Python and Android classroom project about delivering messages across a changing network. For physical devices start with **[START-HERE.txt](START-HERE.txt)**. The website simulator is a separate practice tool.
 
+## Voice calls in v9.0
+
+Call another Android phone from Android or Windows. A phone can also call Windows. Both sides can talk at once. For phone-to-phone calls the laptop can stay off.
+
+1. Install the matching APK on every phone. Keep Android System WebView up to date. Use **Automatic** on phones. Choose one row below for both devices.
+2. Enter the same eight room digits and give the devices different names. On Android tap **Join room → Chat → Voice calls**. On Windows launch **Start-Paighaam.bat**, open **Device map → My phones** in Chrome or Edge, enter the room details, keep **Auto-refresh** checked, press **Scan** and click **Voice calls**.
+3. Keep the call screen open on both ends. The list requires two fresh updates. Select a name and press **Call**. On the other device press **Answer** or **Decline**. Allow microphone access when calling or answering. Try **Mute**, Android **Speaker** and **End**. Recent calls disappear when you close the screen.
+
+| Situation | Choose on both ends | What carries the audio |
+| --- | --- | --- |
+| Two different Wi-Fi networks, or Wi-Fi and mobile data | Turn off Offline test and enable **Internet relay**. Generate one room key and privately share the same 32 hex characters. | WebRTC tries a direct path. You can configure a TURN server for restrictive networks. |
+| Same Wi-Fi without internet | Enable **Offline test**. Use matching keys or leave both keys blank. | Direct local WebRTC. Both clients need a reachable local address. |
+| Two clients of one hotspot | Same as local Wi-Fi. A hotspot can block client-to-client traffic. Android hotspot hosts may lack a usable Wi-Fi client address. | Direct local WebRTC if the network permits it. |
+| Bluetooth only or several message relays | Use text messages. | Voice requires a live IP connection. |
+
+**If the list stays empty**, check that both call screens are open, both modes match, and both devices have the same key. Local laptop calls need a recent Wi-Fi scan. Guest Wi-Fi can isolate devices. For online calls confirm internet access on each device. Allow several seconds for updates.
+
+**If it rings but cannot connect**, the devices reached each other for setup but could not establish a live audio path. Try switching one phone to another network. With a trusted TURN service, open **Advanced → TURN server** on both devices before calling. Enter the provider's TURN URL, username and password. An example URL format is `turns:your-server.example:5349`. These fields last for this screen only. There are no bundled TURN credentials. The provider may charge for traffic. Leave the fields empty for direct calls.
+
+**If it connects but you cannot hear speech**, check microphone permissions on Android and in your browser, volume, mute and the selected speaker. Use headphones to avoid feedback. The bars show your microphone level. The line below shows the selected path and available round-trip time and received packet loss. An interrupted connection gets a short recovery window. Redial after failure.
+
+**Scope and privacy.** Use trusted rooms for demonstrations. The Windows launcher and the APK share the call screen in **web/voice**. The app exchanges encrypted invitations and WebRTC setup descriptions separately from chat. The online room service handles signaling. It does not stream or store the audio. Internet mode uses Google's STUN service for address discovery and the optional TURN provider for media relay. Peers can learn network addresses. A shared secret authenticates room membership, so another member can impersonate a device. Use a random private key for sensitive room details. Local mode configures no external ICE servers and uses the existing Wi-Fi listener. Active WebRTC audio is separate from the message routing graph. The app has no call recording, phone number dialing or background ringing. Leaving the Android call screen ends audio. Only one call at a time is supported.
+
 ## What changed in v8.0
 
 - **One entry for each laptop.** Both the local path and the internet relay use the same browser installation ID. Local probes identify their source and carry the full hop sequence. A phone offers its reply to that laptop ID only. Keep the same browser profile and local address including port. A new profile or cleared site data can create a new ID. If you have an older unassigned laptop draft, use **Choose a laptop for this older draft** after the updated laptop scans.
@@ -64,7 +87,7 @@ Use **Appearance** for the gradient, violet, blue and red palettes or **Reduce m
 
 ## Test real phones
 
-Use the matching **v8.0** Windows project and Android build on every device. The room supports direct phone messages, laptop delivery and relayed routes. A phone running the older protocol will not appear correctly. Version numbers are in the download names and Android app details.
+Use the matching **v9.0** Windows project and Android build on every device. The room supports direct phone messages, laptop delivery and relayed routes. A phone running the older protocol will not appear correctly. Version numbers are in the download names and Android app details.
 
 ## Run on Windows 11
 
@@ -76,7 +99,7 @@ Use the matching **v8.0** Windows project and Android build on every device. The
 ## Join a room
 
 1. In **Device map → My phones**, click the laptop name and save a name such as **Study PC**. Click **+ Add device** for an eight-digit code. If the first phone already has a room code, enter those digits on the laptop instead.
-2. On each Android 8+ phone, open **install/Paighaam-e-Arsal-v8.0.apk** from the packaged ZIP or the separate APK download. Choose **Update** or **Install**. If prompted, allow your file manager to install this trusted file and turn that permission off afterward. A GitHub source checkout requires building the APK separately.
+2. On each Android 8+ phone, open **install/Paighaam-e-Arsal-v9.0.apk** from the packaged ZIP or the separate APK download. Choose **Update** or **Install**. If prompted, allow your file manager to install this trusted file and turn that permission off afterward. A GitHub source checkout requires building the APK separately.
 3. Open **Paighaam Mesh**. Enter a different name on each phone, up to 24 characters. Enter the same eight digits on every device. Choose **Automatic**, **Bluetooth** or **Wi-Fi**. For an unencrypted local test, leave Internet relay off and the shared key empty on every device. For a remote test follow the steps above before joining. Tap **Join room**.
 4. Allow Nearby devices for Bluetooth. Android 8–11 also needs location permission and Location enabled for scanning. Allow notifications for the active room indicator. Leaving the phone screen no longer ends a room. If Android ends the process, rejoin. Direct local Wi-Fi requires a shared private network. An internet route can cross different networks.
 5. Press **Scan** on Windows. **Auto-refresh** starts by default. Keep the Device map tab visible. Repeated scans update the same phone. A duplicate name is detected during a scan. Leave the room on the flagged phone, change the name, rejoin and scan again. Click a phone name on Windows for a local nickname for this session. Change the shared phone name on Android.

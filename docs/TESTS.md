@@ -22,7 +22,7 @@ To exercise the browser with six simulated phones, install Playwright separately
 The classroom APK was compiled with Kotlin 2.0.21 and Android SDK 35, packaged with AAPT2, D8 and zipalign and verified with apksigner (v2 and v3). No physical radios were connected for these checks. The following optional tests use the Kotlin compiler, JDK 17, a local org.json 20240303 JAR named json.jar and Node.js 22+. Run from the project root with TCP and UDP 43619 free.
 
 ```powershell
-kotlinc android/app/src/main/java/edu/paighaam/Network.kt android/app/src/main/java/edu/paighaam/MeshProtocol.kt android/app/src/main/java/edu/paighaam/MeshLan.kt android/app/src/main/java/edu/paighaam/Routes.kt android/app/src/main/java/edu/paighaam/Mailbox.kt android/app/src/main/java/edu/paighaam/Online.kt android/app/src/main/java/edu/paighaam/Monitor.kt tests/MonitorCheck.kt tests/DeliveryCheck.kt tests/OnlineCheck.kt tests/MeshCheck.kt tests/PhoneCheck.kt tests/LanCheck.kt tests/EncryptionCheck.kt -cp json.jar -include-runtime -d mesh-checks.jar
+kotlinc android/app/src/main/java/edu/paighaam/Network.kt android/app/src/main/java/edu/paighaam/MeshProtocol.kt android/app/src/main/java/edu/paighaam/MeshLan.kt android/app/src/main/java/edu/paighaam/VoiceLan.kt android/app/src/main/java/edu/paighaam/Routes.kt android/app/src/main/java/edu/paighaam/Mailbox.kt android/app/src/main/java/edu/paighaam/Online.kt android/app/src/main/java/edu/paighaam/Monitor.kt tests/MonitorCheck.kt tests/VoiceCheck.kt tests/DeliveryCheck.kt tests/OnlineCheck.kt tests/MeshCheck.kt tests/PhoneCheck.kt tests/LanCheck.kt tests/EncryptionCheck.kt -cp json.jar -include-runtime -d mesh-checks.jar
 python tests/mesh_bridge.py "mesh-checks.jar;json.jar"
 python tests/lan_check.py "mesh-checks.jar;json.jar"
 java -cp "mesh-checks.jar;json.jar" edu.paighaam.EncryptionCheckKt $(node tests/encrypt.js)
@@ -37,6 +37,7 @@ Run the following with the same JARs and Node.js 24. The phone test checks a Blu
 ```powershell
 java -cp "mesh-checks.jar;json.jar" edu.paighaam.DeliveryCheckKt
 java -cp "mesh-checks.jar;json.jar" edu.paighaam.MonitorCheckKt
+java -cp "mesh-checks.jar;json.jar" edu.paighaam.VoiceCheckKt
 node tests/check_relay.mjs
 node relay/server.mjs
 ```
@@ -45,11 +46,20 @@ Keep the local relay running. In a second PowerShell terminal, run the following
 
 ```powershell
 python tests/check_online.py "mesh-checks.jar;json.jar"
+python tests/check_voice.py "mesh-checks.jar;json.jar"
 ```
 
 This test passes synthetic encrypted traffic between the real desktop page and the Kotlin online client through the worker, with the phone HTTP exchange provided by the test harness. It checks key isolation, a failed send, browser reload, a lost acknowledgement, retries, replies and clearing received text. It uses localhost by default. To explicitly test a deployment, set **PAIGHAAM_RELAY** to its full HTTPS sync URL first. Stop the local server with Ctrl+C.
 
+## Voice verification
+
+The voice test opens the desktop and bundled phone screen in two Chromium contexts with test microphones. It checks that the receiver has no captured track before acceptance, tests decline, reverses the call, and verifies nonzero received audio energy and RTP packets in both directions. It checks mute, hangup, microphone release and local isolation. The local test uses a Kotlin TCP listener. The internet test uses the configured relay with synthetic devices. The browser harness substitutes the Android activity bridge. Use `--offline` or `--online` after the classpath to run one mode.
+
+On loopback-only CI, set `VOICE_LOOPBACK=1` for the test. A local test STUN responder supplies real ports to Chromium. For the local-only check the test exposes them as host candidates. This is outside the packaged application. It exercises WebRTC on one host and cannot validate NAT traversal, hardware audio or vendor permissions.
+
 ## Physical device checklist
+
+- Test two real phones on different networks. Leave one on Wi-Fi and use mobile data on the other. Enable Internet relay, share the room code and key and open Voice calls on both. Verify speech both ways, decline, mute, Android speaker selection and hangup. Repeat with Windows. For a local-only test disable mobile data, use a common Wi-Fi network without internet and select Offline test on both. Check that leaving the screen releases the microphone.
 
 - Check that one laptop appears with multiple transports, even after switching the connection. Send to it from Android and compare the receipt with the incoming message on Windows. Verify that another laptop in the room does not collect the message.
 - Enable **Offline test** on all devices. Select Bluetooth only. Disable the receiving radio, send once and restore it. Check **Signals**, **Map** and the log. Test the same flow over local Wi-Fi and again with a joined hotspot. Compare the access point reading on the client with the report shown on Windows.

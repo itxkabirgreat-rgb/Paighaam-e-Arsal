@@ -1,4 +1,4 @@
-Paighaam-e-Arsal   |   v8.0
+Paighaam-e-Arsal   |   v9.0
 
 SETUP
 
@@ -6,10 +6,30 @@ SETUP
    folder. Double-click Start-Paighaam.bat on Windows 11. Keep the terminal
    open. First setup needs Python 3.11+ and internet. Open the local address
    printed in the terminal. Select Device map > My phones.
-2. On EACH Android phone, open install/Paighaam-e-Arsal-v8.0.apk and select
+2. On EACH Android phone, open install/Paighaam-e-Arsal-v9.0.apk and select
    Update or Install. Open Paighaam Mesh. Choose different names.
 3. Use the same eight-digit room code on all devices. For an existing
    protected room keep using its original shared key.
+
+VOICE CALLS   |   TWO ANDROID PHONES OR ONE PHONE AND WINDOWS
+
+1. Rejoin with Automatic on the phones. Use a current Android System WebView.
+   Pick ONE setup and use it on both ends.
+   - Different Wi-Fi networks or mobile data: leave Offline test off. Turn
+     on Internet relay. Generate a key ONCE and privately share the same
+     32 hex characters and eight-digit code. Both devices need internet.
+   - Same private Wi-Fi: select Offline test. Both devices must be able to
+     reach each other. Use the same code and matching key or leave both keys
+     blank. Two clients on a hotspot can work if it allows local traffic.
+2. On each phone tap Join room > Chat > Voice calls. For a laptop call open
+   Device map > My phones, enter the room details, enable Auto-refresh,
+   press Scan and open Voice calls. Use the page opened by the launcher.
+3. Keep Voice calls open on BOTH devices. Wait for the other name, select it
+   and tap Call. Tap Answer on the receiver. Allow microphone access on each.
+   Try Mute, Speaker on Android, then End. Use headphones when testing nearby.
+4. If you get ringing but no audio connection across networks, try another
+   network or enter a trusted TURN service under Advanced on both devices.
+   No TURN account is included. Read README.md for limits and troubleshooting.
 
 FIRST DEMO   |   BLUETOOTH WITHOUT INTERNET
 
