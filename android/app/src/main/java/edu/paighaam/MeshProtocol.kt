@@ -59,8 +59,8 @@ data class MeshPacket(val id:String, val route:List<String>, val kind:String, va
             require(same(mac(pin,material),proof))
             val path=r.split('.')
             require(path.size in 2..9 && path.distinct().size==path.size)
-            val direct=kind=="hello" || kind=="peer"
-            if(direct)require(path.size==2 && peerPattern.matches(path.first()) && radios.isEmpty())
+            val direct=kind=="hello" || kind=="peer" || kind=="directory"
+            if(direct)require(peerPattern.matches(path.first()) && (kind!="hello" || path.size==2) && (path.size==2 || radios.isNotEmpty()))
             else require(path.first()=="A")
             require(radios.isEmpty() || radios.length==path.size-1 && radios.all{it=='b'||it=='w'})
             require((kind=="probe" && r=="A.*") || path.drop(1).all { peerPattern.matches(it) })
@@ -69,7 +69,7 @@ data class MeshPacket(val id:String, val route:List<String>, val kind:String, va
                 "probe"->text.isEmpty() || text.matches(Regex("[0-9a-f]{16}"))
                 "collision"->text.isEmpty()
                 "msg","sos","peer"->text.isNotBlank()
-                "pull","hello"->text.isEmpty()
+                "pull","hello","directory"->text.isEmpty()
                 else->false
             })
             val names=labels.split('.').map { decoded(it) }
@@ -94,9 +94,13 @@ class MeshRouter(val id:String,private val pin:String,private val key:String,
     @Volatile var collision=false
     @Volatile var laptop="Laptop"
     @Volatile private var pending:Pair<String,String>?=null
+    var onAck:(String)->Unit={}
+    var saveReceived:(String,String,String)->Boolean={_,_,_->true}
+    private val deliveryText=ThreadLocal<String>()
     private val deliveryPath=ThreadLocal<String>()
     private val inbox=Inbox(pin,key) {
-        receive(it.text,deliveryPath.get() ?: laptop,it.id.takeLast(6))
+        val path=deliveryPath.get() ?: laptop
+        if(saveReceived(it.id,deliveryText.get()?:it.text,path))receive(it.text,path,it.id.takeLast(6))
         log("Delivered  ·  "+it.id.takeLast(6))
     }
     @Synchronized fun queue(text:String):String {
@@ -107,7 +111,7 @@ class MeshRouter(val id:String,private val pin:String,private val key:String,
         pending=mid to payload
         return mid
     }
-    private fun protect(mid:String,text:String):String {
+    fun protect(mid:String,text:String):String {
         return if(key.isEmpty()) text else {
             val iv=ByteArray(12).also { SecureRandom().nextBytes(it) }
             val cipher=Cipher.getInstance("AES/GCM/NoPadding")
@@ -167,8 +171,19 @@ class MeshRouter(val id:String,private val pin:String,private val key:String,
         error("$reason. Check the other phone before retrying.")
     }
     fun waiting()=pending!=null
+    @Synchronized fun offerLaptop(id:String,wire:String){
+        if(pending==null)pending=id to wire
+    }
+    @Synchronized fun cancelLaptop(id:String){if(pending?.first==id)pending=null}
+    fun acceptWire(mid:String,text:String,path:String):Boolean{
+        if(paused || collision)return false
+        deliveryPath.set(path);deliveryText.set(text)
+        try{return inbox.accept(Packet(mid,pin,"final",text)).startsWith("D")}
+        finally{deliveryPath.remove();deliveryText.remove()}
+    }
     @Synchronized private fun report(ack:String):String {
         if(ack.isNotEmpty() && ack==pending?.first){
+            onAck(ack)
             pending=null
             log("Laptop received reply · "+ack.takeLast(6))
         }
@@ -195,11 +210,15 @@ class MeshRouter(val id:String,private val pin:String,private val key:String,
         val pos=if(via=="Wi-Fi" && p.route.last()=="*")1 else p.route.indexOf(id)
         if(pos<1 || (pos>1 && via=="Wi-Fi" && p.radios.getOrNull(pos-1)!='w'))return error('R')
         if(p.radios.isNotEmpty() && p.radios[pos-1]!=(if(via=="Wi-Fi")'w' else 'b'))return error('R')
-        val direct=p.kind=="hello" || p.kind=="peer"
+        val direct=p.kind=="hello" || p.kind=="peer" || p.kind=="directory"
         if(direct){
-            sawPeer(p.route.first(),p.labels.first())
+            sawPeer(p.route[pos-1],p.labels[pos-1])
             if(p.kind=="hello")return reply("H|"+encoded(localName))
             if(collision)return error('C')
+            if(p.kind=="directory" && pos==p.route.lastIndex){
+                val fields=status().split('|')
+                return reply("N|"+encoded(localName)+"|"+fields[0]+"|"+fields[3]+"|"+if(paused)"1" else "0")
+            }
         }else{
             laptop=p.labels.first()
             lastLaptop=System.currentTimeMillis()
@@ -220,24 +239,21 @@ class MeshRouter(val id:String,private val pin:String,private val key:String,
                 val q=pending?:return error('R')
                 return reply("Q|"+q.first+"|"+encoded(q.second))
             }
-            val path=if(direct)p.labels.first()+" → "+localName+" · "+via else p.labels.joinToString(" → ")
-            deliveryPath.set(path)
-            try {
-                if(!inbox.accept(Packet(p.id,pin,"final",p.text)).startsWith("D"))return error('K')
-            } finally { deliveryPath.remove() }
+            val path=if(direct)(p.labels.dropLast(1)+localName).joinToString(" → ")+" · "+via else p.labels.joinToString(" → ")
+            if(!acceptWire(p.id,p.text,path))return error('K')
             log("$via  ·  $path  ·  receipt sent")
             return reply("D")
         }
         val next=p.route[pos+1]
         val overWifi=p.radios.getOrNull(pos)=='w'
         val transport=if(overWifi)"Wi-Fi" else "Bluetooth"
-        if(p.kind=="msg" || p.kind=="sos")log("$via from "+p.labels[pos-1]+"  →  $transport to "+p.labels[pos+1])
+        if(p.kind in listOf("msg","sos","peer"))log("$via from "+p.labels[pos-1]+"  →  $transport to "+p.labels[pos+1])
         return try {
             val send=if(overWifi)wifiForward?:throw HopError('N') else forward
             val receipt=send(next,raw,p.route.lastIndex-pos)
             if(!p.checked(pin,receipt))error('R')
             else {
-                if(p.kind=="msg" || p.kind=="sos")log(if(receipt.startsWith("D")) "Confirmed by "+p.labels.last() else "Downstream delivery failed")
+                if(p.kind in listOf("msg","sos","peer"))log(if(receipt.startsWith("D")) "Confirmed by "+p.labels.last() else "Downstream delivery failed")
                 receipt
             }
         } catch(e:HopError){error(e.reason)}

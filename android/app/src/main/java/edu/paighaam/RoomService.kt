@@ -55,6 +55,22 @@ class RoomService:Service(){
     private val sender=Executors.newSingleThreadExecutor()
     private val looking=AtomicBoolean()
     val sending=AtomicBoolean()
+    private lateinit var graph:PhoneGraph
+    private lateinit var routes:PhoneRoutes
+    lateinit var mail:Mailbox
+        private set
+    private var online:Online?=null
+    private var textKey=""
+    private val cloud=Executors.newSingleThreadScheduledExecutor()
+    private val failedLocal=ConcurrentHashMap.newKeySet<String>()
+    private val retry=ConcurrentHashMap<String,Long>()
+    private val remembered=ConcurrentHashMap<String,String>()
+    @Volatile private var internetPeers:Map<String,String> = emptyMap()
+    @Volatile private var lastOnline=0L
+    @Volatile var internetState="Off"
+        private set
+    @Volatile var outboxState=""
+        private set
     private val logRows=ArrayList<String>()
     private val lines=ArrayList<ChatLine>()
     @Volatile var version=0L
@@ -102,15 +118,40 @@ class RoomService:Service(){
             me=intent.getStringExtra("me").orEmpty()
             pin=intent.getStringExtra("pin").orEmpty()
             val key=intent.getStringExtra("key").orEmpty()
+            textKey=key
             mode=intent.getIntExtra("mode",0)
             require(name.isNotBlank() && peerPattern.matches(me) && pin.matches(Regex("[0-9]{8}")))
             router=MeshRouter(me,pin,key,::status,
                 {to,data,hops->ble?.hop(to,data,hops)?:throw HopError('B')},
                 {entry->
                     log(entry)
-                    if(entry.startsWith("Laptop received reply"))message("Receipt",entry,true)
+                    if(entry.startsWith("Laptop received reply")){outboxState=entry;message("Receipt",entry,true)}
                 },{text,path,ref->message("$path  ·  $ref",text,false)})
+            val storage=getSharedPreferences("outbox",MODE_PRIVATE)
+            val scope=namespace(pin,key)
+            mail=Mailbox(storage.getString(scope,"{}")?:"{}"){v->
+                !closed && storage.edit().putString(scope,v).commit()
+            }
             router.localName=name
+            router.saveReceived=mail::accept
+            router.onAck={ref->mail.remove(ref,"A");Unit}
+            graph=PhoneGraph(me)
+            routes=PhoneRoutes(pin,me,name,::peerName){to,wifi,bytes,hops->
+                check(!closed)
+                if(wifi)lan?.hop(to,bytes,hops)?:throw HopError('N')
+                else ble?.hop(to,bytes,hops)?:throw HopError('B')
+            }
+            for(d in mail.queued())if(d.to!="A")remembered[d.to]=d.name
+            for(old in mail.history()){
+                val id=old.getString("mid")
+                val text=readWire(id,old.getString("wire"),pin,key)
+                lines.add(ChatLine(old.getString("path"),text,false,
+                    SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(Date(old.getLong("at")))))
+            }
+            if(intent.getBooleanExtra("internet",false)){
+                online=Online(pin,key,me,name)
+                internetState="Connecting…"
+            }
             router.wifiForward={to,data,hops->lan?.hop(to,data,hops)?:throw HopError('N')}
             router.sawPeer={id,title->
                 if(id!=me && (names.size<96 || id in names.keys)){
@@ -119,6 +160,7 @@ class RoomService:Service(){
                 }
             }
             active=this
+            if(online!=null)cloud.scheduleWithFixedDelay({runCatching{syncOnline()}},0,6,TimeUnit.SECONDS)
             log("Room open. A matching code lets devices discover one another.")
             maintenance.scheduleWithFixedDelay({
                 if(!closed)try{tick()}catch(e:Exception){log(e.message?:"Waiting for radio access")}
@@ -128,6 +170,11 @@ class RoomService:Service(){
             finishRoom()
         }
         return START_NOT_STICKY
+    }
+    private fun readWire(id:String,wire:String,pin:String,key:String):String{
+        var body="Protected message"
+        runCatching{Inbox(pin,key){body=it.text}.accept(Packet(id,pin,"final",wire))}
+        return body
     }
     private fun status():String{
         val battery=getSystemService(BatteryManager::class.java)
@@ -155,7 +202,8 @@ class RoomService:Service(){
         lan?.stop();lan=null;ip=""
         runCatching{multicast?.release()};multicast=null
     }
-    @Synchronized private fun tick(){
+    private val radioLock=Any()
+    private fun tick():Unit=synchronized(radioLock){
         if(closed)return
         val now=SystemClock.elapsedRealtime()
         val address=if(mode==1)"" else runCatching{wifiAddress()}.getOrDefault("")
@@ -199,82 +247,154 @@ class RoomService:Service(){
             !r.ready->"Starting Bluetooth"
             else->"Listening"
         }
-        // Avoid simultaneous name queries from both ends, and keep the radio free for sends.
-        nameTimes.entries.filter{now-it.value>300000}.forEach{
-            if(nameTimes.remove(it.key,it.value))names.remove(it.key)
-        }
-        if(!looking.get() && !sending.get() && !router.paused && !router.collision){
-            val next=devices().firstOrNull{
-                val due=attempts.getOrPut(it.id){if(me<it.id)0L else now+6000}
-                now>=due && (nameTimes[it.id]?.let{stamp->now-stamp>120000}?:true)
+        graph.record(me,status().substringAfterLast('|'))
+        if(router.paused || router.collision)return
+        val available=graph.routes()
+        // One status query at a time. Learned neighbor rows can extend beyond radio range.
+        if(!looking.get() && !sending.get()){
+            val next=available.minByOrNull{path->
+                val id=path.nodes.last()
+                attempts.getOrPut(id){if(me<id)0L else now+4000}
             }
-            if(next!=null && looking.compareAndSet(false,true)){
-                attempts[next.id]=now+30000
+            if(next!=null && now>=(attempts[next.nodes.last()]?:0L) && looking.compareAndSet(false,true)){
+                val id=next.nodes.last()
+                attempts[id]=now+12000
                 lookup.execute{
-                    try { transmit(next,null,next.links) }
-                    catch(_:Exception){log("Waiting for name · "+next.id.takeLast(4))}
-                    finally {looking.set(false)}
+                    try {
+                        val report=routes.query(next)
+                        graph.record(id,report.weights,report.battery,report.paused)
+                        names[id]=report.name
+                        attempts[id]=SystemClock.elapsedRealtime()+23000
+                    }catch(_:Exception){log("No device report from "+peerName(id)+". Retrying.")}
+                    finally{looking.set(false)}
                 }
             }
         }
+        drain()
     }
+    private fun peerName(id:String)=names[id]?:internetPeers[id]?:remembered[id]?:"Phone · "+id.takeLast(4)
     fun devices():List<Device>{
+        val local=graph.routes().associateBy{it.nodes.last()}
         val wifi=lan?.peerIds().orEmpty()
         val bt=ble?.peerIds().orEmpty()
-        return (wifi+bt).filter{it!=me}.sorted().take(24).map{id->
-            val title=names[id]?:"Phone · "+id.takeLast(4)
-            Device(id,title,listOfNotNull(if(id in wifi)"Wi-Fi" else null,if(id in bt)"Bluetooth" else null))
+        return (local.keys+internetPeers.keys).filter{it!=me}.sorted().take(24).map{id->
+            val path=local[id]
+            val links=mutableListOf<String>()
+            if(id in wifi)links.add("Wi-Fi")
+            if(id in bt)links.add("Bluetooth")
+            if(path!=null && path.nodes.size>2)links.add("Via "+peerName(path.nodes[1]))
+            if(id in internetPeers)links.add("Internet")
+            val title=peerName(id)
+            remembered[id]=title
+            Device(id,title,links)
         }
+    }
+    fun reachable(id:String,via:String):Boolean{
+        if((via=="Internet" || via=="Automatic") && id in internetPeers)return true
+        return via!="Internet" && graph.routes(id,via,1).isNotEmpty()
+    }
+    fun options():List<Device>{
+        val active=devices()
+        val current=active.map{it.id}.toSet()
+        return active+remembered.keys.filter{it !in current}.sorted().map{Device(it,peerName(it),listOf("Offline · draft"))}
     }
     fun refresh(){
         if(!closed)maintenance.execute{
-            attempts.clear();nameTimes.clear()
+            attempts.clear();retry.clear()
             runCatching{lan?.discover()}
             log("Looking for devices in this room")
+            if(online!=null)cloud.execute{runCatching{syncOnline()}}
         }
     }
-    private fun transmit(target:Device,body:String?,via:List<String>):Pair<String,String>{
-        return router.direct(target.id,target.name,body,via){kind,data->
-            check(!closed)
-            if(kind=="Wi-Fi")lan?.hop(target.id,data,1)?:throw HopError('N')
-            else ble?.hop(target.id,data,1)?:throw HopError('B')
+    private fun syncOnline(){
+        val client=online?:return
+        if(closed || router.paused || router.collision)return
+        try{
+            val drafts=mail.queued().distinctBy{it.to}.filter{
+                it.to!="A" && (it.via=="Internet" || it.via=="Automatic" &&
+                    (graph.routes(it.to).isEmpty() || it.mid in failedLocal))
+            }
+            val rotation=if(drafts.isEmpty())0 else ((System.currentTimeMillis()/6000)%drafts.size).toInt()
+            val list=drafts.drop(rotation)+drafts.take(rotation)
+            fun cycle(out:List<Draft>)=client.sync(out,{ref,wire,path->
+                !closed && router.acceptWire(ref,wire,path)
+            },{id,source->delivered(id,source,"Internet")})
+            val peers=cycle(list)
+            if(closed)return
+            internetPeers=peers
+            lastOnline=SystemClock.elapsedRealtime()
+            internetState="Available · "+peers.size+" peers"
+            if(client.needsAck())cycle(emptyList())
+        }catch(_:Exception){
+            if(SystemClock.elapsedRealtime()-lastOnline>40000)internetPeers=emptyMap()
+            internetState="Unavailable · drafts stay on this phone"
+        }
+    }
+    private fun delivered(id:String,target:String,route:String){
+        if(closed || !mail.remove(id,target))return
+        retry.remove(id);failedLocal.remove(id)
+        message("Delivered · "+id.takeLast(6),route,true)
+        log("Receipt · "+route)
+        outboxState="Delivered · "+route
+    }
+    private fun drain(){
+        if(closed || router.paused || router.collision)return
+        val pending=mail.queued()
+        pending.firstOrNull{it.to=="A"}?.let{router.offerLaptop(it.mid,it.wire)}
+        val now=SystemClock.elapsedRealtime()
+        val d=pending.distinctBy{it.to}.firstOrNull{
+            it.to!="A" && it.via!="Internet" && (retry[it.mid]?:0)<=now && graph.routes(it.to,it.via).isNotEmpty()
+        }?:return
+        if(!sending.compareAndSet(false,true))return
+        sender.execute{
+            try{
+                for(path in graph.routes(d.to,d.via)){
+                    if(closed || router.paused || router.collision || mail.queued().none{it.mid==d.mid})return@execute
+                    if(runCatching{routes.deliver(path,d.mid,d.wire)}.getOrDefault(false)){
+                        delivered(d.mid,d.to,path.title{if(it==me)name else peerName(it)}+" · "+path.transport())
+                        return@execute
+                    }
+                }
+                failedLocal.add(d.mid)
+                retry[d.mid]=SystemClock.elapsedRealtime()+7500
+                outboxState="No receipt from "+d.name+" · retrying"
+                log(outboxState)
+            }finally{sending.set(false)}
+        }
+    }
+    fun draftText(d:Draft)=readWire(d.mid,d.wire,pin,textKey)
+    fun cancel(d:Draft){
+        if(mail.remove(d.mid,d.to)){
+            if(d.to=="A")router.cancelLaptop(d.mid)
+            failedLocal.remove(d.mid);retry.remove(d.mid)
+            outboxState="Stopped retries for "+d.name
         }
     }
     fun send(id:String,body:String,via:String){
-        check(!closed && body.isNotBlank()){"Write a message first."}
-        check(!router.paused && !router.collision){"Resume or rename this phone first."}
-        if(id=="A"){
-            val ref=router.queue(body)
-            message("For "+router.laptop+" · queued · "+ref.takeLast(6),body,true)
-            return
-        }
-        val target=devices().find{it.id==id}?:error("This phone is no longer nearby. Refresh the list.")
-        check(!target.name.equals(name,true)){"This phone has the same name. Rename one phone first."}
-        check(devices().count{it.name.equals(target.name,true)}<=1){"Duplicate name. Rename one phone before sending."}
-        val links=target.links.filter{via=="Automatic"||it==via}
-        check(links.isNotEmpty()){"This link is unavailable. Check both phones or choose Automatic."}
-        check(sending.compareAndSet(false,true)){"A send is in progress."}
-        sender.execute{
-            try{
-                val (link,ref)=transmit(target,body,links)
-                message("Delivered to "+target.name+" · "+link+" · "+ref.takeLast(6),body,true)
-                log("Receipt from "+target.name+" over "+link)
-            }catch(e:Exception){
-                message("Unconfirmed · "+target.name,body,true)
-                message("Delivery issue",e.message?:"No receipt",false)
-            }finally{sending.set(false)}
-        }
+        check(!closed && body.isNotBlank() && !body.startsWith("pae1.")){"Write a message first."}
+        check(!router.collision){"Rename this phone first."}
+        val target=if(id=="A")router.laptop else peerName(id)
+        require(id=="A" || (peerPattern.matches(id) && id!=me))
+        val mid=randomId()
+        val wire=router.protect(mid,body)
+        require(wire.toByteArray().size<=240){"Message too long. Use 240 bytes, or 146 when encrypted."}
+        val d=Draft(mid,id,target,if(id=="A")"Laptop" else via,wire,System.currentTimeMillis())
+        mail.schedule(d)
+        outboxState="Saved · waiting for "+target
+        message("For "+target+" · "+mid.takeLast(6),body,true)
+        maintenance.execute{runCatching{drain()}}
+        if(online!=null && id!="A")cloud.execute{runCatching{syncOnline()}}
     }
     fun finishRoom(){
         closeRoom()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
-    @Synchronized private fun closeRoom(){
+    private fun closeRoom():Unit=synchronized(radioLock){
         if(closed)return
         closed=true
         if(active===this)active=null
-        maintenance.shutdownNow();sender.shutdownNow();lookup.shutdownNow()
+        maintenance.shutdownNow();sender.shutdownNow();lookup.shutdownNow();cloud.shutdownNow()
         closeLan();ble?.stop();ble=null
     }
     override fun onDestroy(){closeRoom();super.onDestroy()}

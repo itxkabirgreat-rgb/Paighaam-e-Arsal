@@ -115,9 +115,10 @@ class Inbox(private val code: String, private val key: String = "", private val 
                 packet.copy(text=String(aes.doFinal(raw, 12, raw.size-12), Charsets.UTF_8))
             }
         } catch (_: Exception) { return "X" + packet.id }
-        if (seen.add(packet.id)) {
-            if (seen.size > 512) seen.remove(seen.first())
+        if (packet.id !in seen) {
             onNew(clear)
+            seen.add(packet.id)
+            if (seen.size > 512) seen.remove(seen.first())
         }
         return "D" + packet.id
     }
