@@ -218,6 +218,47 @@ class TestMesh(unittest.IsolatedAsyncioTestCase):
         result=await net.m.handle(dict(SCAN,laptop='MY PHONE'))
         self.assertTrue(result['nodes']['bb110000']['conflict'])
 
+    async def test_wifi_neighbor_via_bluetooth(self):
+        net=Network()
+        net.rows['bb110000']=net.rows['bb110000'].replace('ccdd00123','ccdd0012w')
+        r=await net.m.handle(SEND)
+        self.assertTrue(r['results'][0]['ok'])
+        self.assertEqual(r['results'][0]['kinds'],['ble','wifi'])
+        self.assertFalse((await net.m.handle(dict(SEND,mode='ble')))['results'][0]['ok'])
+
+    async def test_lan_rediscovery_requires_a_fresh_answer(self):
+        net=Network()
+        net.ips=[('ccdd0012','192.168.1.10')]
+        net.local=[]
+        await net.m.handle(SCAN)
+        net.ips=[]
+        self.assertTrue((await net.m.handle(SCAN))['nodes']['ccdd0012']['online'])
+        net.fail.add(('wifi','A.ccdd0012'))
+        self.assertFalse((await net.m.handle(SCAN))['nodes']['ccdd0012']['online'])
+        self.assertEqual((await net.m.handle(dict(SCAN,pin='22223333')))['nodes'],{})
+
+    async def test_transient_bluetooth_probe_failure(self):
+        net=Network()
+        calls=[]
+        async def intermittent(*args):
+            calls.append(args[0])
+            if len(calls)==1:raise TimeoutError()
+            return await net.send(*args)
+        net.m.exchange=intermittent
+        r=await net.m.handle(SCAN)
+        self.assertTrue(r['nodes']['bb110000']['online'])
+        self.assertTrue(any('Retrying once' in e['text'] for e in r['log']))
+
+    async def test_missed_bluetooth_advertisement(self):
+        net=Network()
+        await net.m.handle(SCAN)
+        windows=iter([[],net.local])
+        async def scan(pin):return next(windows)
+        net.m.ble=scan
+        result=await net.m.handle(SCAN)
+        self.assertTrue(result['nodes']['bb110000']['online'])
+        self.assertTrue(any('missed the first scan' in entry['text'] for entry in result['log']))
+
     async def test_paged_bluetooth(self):
         requests=[]
         class Client:

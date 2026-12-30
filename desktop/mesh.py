@@ -54,11 +54,14 @@ def encode(text):
 def decode(text):
     return base64.b64decode(text+'='*(-len(text)%4),altchars=b'-_',validate=True).decode()
 
-def packet(pin,mid,route,kind,text,labels=None):
+def packet(pin,mid,route,kind,text,labels=None,kinds=()):
     path='.'.join(route)
     names='.'.join(encode(n) for n in (labels or route))
-    proof=mac(pin,'|'.join([mid,path,kind,names,text]))
+    signed='|'.join([mid,path,kind,names,text])
+    radios=''.join(t[0] for t in kinds) if 'wifi' in kinds[1:] else ''
+    proof=mac(pin,'links|'+radios+'|'+signed if radios else signed)
     body=dict(i=mid,r=path,k=kind,t=text,s=proof,l=names)
+    if radios:body["h"]=radios
     return (json.dumps(body,separators=(',',':'),ensure_ascii=False)+'\n').encode(),proof
 
 def check_reply(pin,proof,reply):
@@ -89,8 +92,9 @@ def parse_status(body,expected):
             raise ValueError
         weights={}
         for pair in peers.split(',') if peers else []:
-            if not re.fullmatch('[a-f0-9]{8}[1-9]',pair) or pair[:8]==n:raise ValueError
-            weights[pair[:8]]=int(pair[-1])
+            if not re.fullmatch('[a-f0-9]{8}[1-9w]',pair) or pair[:8]==n:raise ValueError
+            transport='wifi' if pair[-1]=='w' else 'ble'
+            weights[pair[:8],transport]=1 if transport=='wifi' else int(pair[-1])
         flags=int(flags)
         return dict(id=n,name=label,battery=int(battery) if int(battery)<=100 else None,
                     wifi=bool(flags&1),paused=paused=='1',online=paused=='0',
@@ -250,6 +254,9 @@ class Mesh:
         self.snapshot=None
         self.names={}
         self.last_seen={}
+        self.recent_lan={}
+        self.last_ble=set()
+        self.incoming_paths={}
         self.last_route={}
         self.previous={}
         self.name_owners={}
@@ -267,7 +274,7 @@ class Mesh:
 
     async def ask(self,pin,path,kind,mid,text):
         route=path['route']
-        raw,proof=packet(pin,mid,route,kind,text,list(map(self.label,route)))
+        raw,proof=packet(pin,mid,route,kind,text,list(map(self.label,route)),path['kinds'])
         transport=path['kinds'][0]
         peer=self.peers[route[1],transport]
         answer=await self.exchange(transport,peer,raw,len(route)-1)
@@ -297,12 +304,31 @@ class Mesh:
                                           reason='Waiting for a probe.')
         direct=set()
         ble,lan=await asyncio.gather(self.ble(pin),self.lan(pin,hint),return_exceptions=True)
+        if not isinstance(ble,Exception) and not isinstance(lan,Exception):
+            # A busy peripheral can miss a single advertising window.
+            current={n for n,_,_ in ble} | {n for n,_ in lan}
+            missing=self.last_ble-current
+            self.last_ble=set()
+            if missing:
+                self.event("A Bluetooth phone missed the first scan. Checking again.")
+                try:
+                    more=await self.ble(pin)
+                    ble=list(ble)+[item for item in more if item[0] not in current]
+                except Exception as exc:issues.append('Second Bluetooth scan · '+why(exc))
         if isinstance(ble,Exception):issues.append('Laptop Bluetooth · '+why(ble))
         else:
             for n,device,rssi in ble:remember(n,'ble',device,weight(rssi))
         if isinstance(lan,Exception):issues.append('LAN discovery · '+why(lan))
         else:
             for n,ip in lan:remember(n,'wifi',ip,1)
+        # A dropped broadcast does not mean an established LAN path is gone.
+        # Recheck recent addresses with a fresh signed probe before showing them.
+        if not isinstance(lan,Exception):
+            for n,(ip,stamp) in list(self.recent_lan.items()):
+                if time.monotonic()-stamp>40:
+                    del self.recent_lan[n]
+                elif (n,'wifi') not in self.peers and ip not in self.peers.values():
+                    remember(n,'wifi',ip,1)
         if hint and hint not in self.peers.values():
             # An IP identifies itself with a signed report even on LANs that block UDP.
             self.peers['*','wifi']=hint
@@ -325,6 +351,10 @@ class Mesh:
                 failures[n]=reason
                 self.event(self.describe(path)+' · '+link['type'].upper()+' · '+reason)
                 return
+            if link['a']=='A' and link['type']=='ble':
+                self.last_ble.add(n)
+            if link['a']=='A' and link['type']=='wifi':
+                self.recent_lan[n]=(self.peers[n,'wifi'],time.monotonic())
             self.names[n]=node['name']
             nodes[n]=node
             self.last_seen[n]=round(time.time()*1000)
@@ -336,14 +366,14 @@ class Mesh:
                 self.last_route[n]=path['route']
             if reply:pending[n]=reply
             if not paused:
-                for v,cost in neighbors.items():
+                for (v,transport),cost in neighbors.items():
                     if v in conflicts:continue
                     if v not in known and len(known)>=MAX_DEVICES:
                         if 'Room full' not in issues:issues.append('Room full')
                         continue
                     known.add(v)
-                    edges.setdefault((n,v,'ble'),dict(a=n,b=v,type='ble',cost=cost,on=True,
-                        verified=False,reason='Nearby beacon reported. Delivery will check this hop.'))
+                    edges.setdefault((n,v,transport),dict(a=n,b=v,type=transport,cost=cost,on=True,
+                        verified=False,reason='Neighbor reported by this phone. Delivery will check this hop.'))
 
         known=set(direct)
         for link in sorted(list(edges.values()),key=lambda e:e['type']!='wifi'):
@@ -352,7 +382,12 @@ class Mesh:
             if time.monotonic()>=deadline:
                 link['reason']='Scan time limit reached. Retry Scan.'
                 continue
-            await probe(dict(route=['A',n],kinds=[link['type']]),link)
+            path=dict(route=['A',n],kinds=[link['type']])
+            await probe(path,link)
+            if link['type']=='ble' and n not in nodes and not link.get('verified') and time.monotonic()+10<deadline:
+                self.event(self.label(n)+' · Bluetooth check failed. Retrying once.')
+                await asyncio.sleep(.4)
+                await probe(path,link)
         # Neighbors must answer a probe through a reachable parent before joining.
         attempted=set()
         while time.monotonic()<deadline:
@@ -367,7 +402,7 @@ class Mesh:
             _,_,mark,path=min(candidates,key=lambda t:t[:3])
             attempted.add(mark)
             src,dst=path['route'][-2:]
-            await probe(path,edges[src,dst,'ble'])
+            await probe(path,edges[src,dst,path['kinds'][-1]])
 
         # A newcomer or a rename must never displace the owner on the next scan.
         used={name_key(self.laptop):'A'}
@@ -409,6 +444,7 @@ class Mesh:
             if self.previous.get(n)!=state:self.event(' · '.join(state))
             self.previous[n]=state
         incoming=[]
+        self.incoming_paths={}
         for n,mid in pending.items():
             if not nodes[n]['online'] or acks.get(n)==mid:continue
             paths=routes(edges.values(),nodes,n,prefs=prefs)
@@ -419,6 +455,7 @@ class Mesh:
                 kind,ref,body=result.split('|')
                 if kind!='Q' or ref!=mid:raise LinkFailure('Unexpected reply ID.')
                 incoming.append(dict(id=mid,source=n,text=decode(body),route=paths[0]['route'][::-1]))
+                self.incoming_paths[n]=(mid,paths[0])
             except Exception as exc:issues.append(self.label(n)+' · reply waiting · '+why(exc))
         if not known and not nodes:
             issues.append('No phones responded. Join the same room on the updated app, allow nearby devices and keep it open.')
@@ -436,7 +473,7 @@ class Mesh:
         laptop=data.get('laptop','Laptop')
         if not valid_name(laptop):raise ValueError('Enter a laptop name of 1–24 characters.')
         action=data.get('action')
-        if action not in ('scan','send','sos'):raise ValueError('Choose scan, send or SOS.')
+        if action not in ('scan','send','sos','ack'):raise ValueError('Choose scan, send or SOS.')
         dest=data.get('dest','')
         mode=data.get('mode','auto')
         if not isinstance(mode,str) or not re.fullmatch('auto|direct|ble|wifi|via:[a-f0-9]{8}',mode):
@@ -451,6 +488,24 @@ class Mesh:
         if any(t not in TRANSPORTS for t in prefs.values()):raise ValueError('Invalid transport.')
         if any(not isinstance(t,str) or not re.fullmatch('[a-f0-9]{16}',t) for t in acks.values()):
             raise ValueError('Invalid reply ID.')
+        if action=='ack':
+            # Only acknowledge replies already returned to this browser and decoded.
+            confirmed=[]
+            if self.fingerprint==pin:
+                for n,entry in list(self.incoming_paths.items()):
+                    mid,path=entry
+                    if acks.get(n)!=mid:continue
+                    try:
+                        async with asyncio.timeout(12):
+                            answer=await self.ask(pin,path,'probe',secrets.token_hex(8),mid)
+                        _,_,pending=parse_status(answer,n)
+                        if pending!=mid:
+                            confirmed.append(n)
+                            del self.incoming_paths[n]
+                            self.event('Receipt returned to '+self.label(n))
+                    except Exception:
+                        self.event('Will confirm the reply from '+self.label(n)+' on the next scan.')
+            return dict(confirmed=confirmed)
         if action!='scan':
             mid=data.get('id','')
             text=data.get('text','')

@@ -1,6 +1,7 @@
 package edu.paighaam
 
 fun main(){
+    checkPhones()
     val pin="12345678"
     val ids=(1..6).map{it.toString().padStart(8,'0')}
     val routers=mutableMapOf<String,MeshRouter>()
@@ -10,6 +11,9 @@ fun main(){
         routers[id]=MeshRouter(id,pin,"",{"80|0|"+encoded("Phone "+(i+1))+"|"+next},
             {target,raw,_->routers.getValue(target).process(raw,"Bluetooth")},{},
             {text,path,_->accepted.add("$text ($path)")})
+    }
+    for(router in routers.values){
+        router.wifiForward={target,raw,_->routers.getValue(target).process(raw,"Wi-Fi")}
     }
     println(advert(pin,ids.first()))
     for(line in generateSequence(::readLine)){

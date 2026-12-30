@@ -3,7 +3,7 @@ import asyncio
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from desktop.mesh import Mesh, tag, PREFIX
+from desktop.mesh import Mesh, tag, PREFIX, packet, check_reply
 
 async def verify():
     p=await asyncio.create_subprocess_exec('java','-cp',sys.argv[1],'edu.paighaam.MeshCheckKt',
@@ -37,7 +37,14 @@ async def verify():
         mid=await line(b'reply\n')
         received=(await m.handle(dict(args,action='scan')))['incoming']
         assert received==[dict(id=mid,text='Received · شکریہ',source=ids[-1],route=ids[::-1]+['A'])],received
-        assert not (await m.handle(dict(args,action='scan',acks={ids[-1]:mid})))['incoming']
+        ack=await m.handle(dict(args,action='ack',acks={ids[-1]:mid}))
+        assert ack['confirmed']==[ids[-1]]
+        assert not (await m.handle(dict(args,action='scan')))['incoming']
+        raw,proof=packet(args['pin'],'1122334455667788',['A']+ids[:2],'msg','mixed route',
+                         ['My PC','Phone 1','Phone 2'],['ble','wifi'])
+        assert check_reply(args['pin'],proof,await line(ids[0].encode()+raw))=='D'
+        assert 'mixed route' in await line(b'history\n')
+        assert await line(ids[0].encode()+raw.replace(b'"bw"',b'"bb"'))=='X'
         assert await line(b'waiting\n')=='false'
         assert await line(b'pause\n')=='paused'
         snap=await m.handle(dict(args,action="scan"))

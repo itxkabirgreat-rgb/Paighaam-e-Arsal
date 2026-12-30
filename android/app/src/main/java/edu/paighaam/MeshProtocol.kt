@@ -38,7 +38,7 @@ fun pageOf(reply:String, page:Int):String {
     return if(reply.length-start>20)"+"+reply.substring(start,start+19) else reply.substring(start)
 }
 data class MeshPacket(val id:String, val route:List<String>, val kind:String, val text:String,
-                      val proof:String, val labels:List<String>) {
+                      val proof:String, val labels:List<String>, val radios:String="") {
     fun ack(pin:String, status:String) = status + mac(pin,"$proof|$status")
     fun checked(pin:String, wire:String):Boolean =
         wire.length in 12..1024 && same(wire,ack(pin,wire.dropLast(11)))
@@ -53,21 +53,28 @@ data class MeshPacket(val id:String, val route:List<String>, val kind:String, va
             val labels=j.getString("l")
             val proof=j.getString("s")
             require(id.matches(Regex("[a-f0-9]{16}")))
-            require(same(mac(pin,"$id|$r|$kind|$labels|$text"),proof))
+            val radios=j.optString("h","")
+            val material=if(radios.isEmpty())"$id|$r|$kind|$labels|$text"
+                else "links|$radios|$id|$r|$kind|$labels|$text"
+            require(same(mac(pin,material),proof))
             val path=r.split('.')
-            require(path.size in 2..9 && path.first()=="A" && path.distinct().size==path.size)
+            require(path.size in 2..9 && path.distinct().size==path.size)
+            val direct=kind=="hello" || kind=="peer"
+            if(direct)require(path.size==2 && peerPattern.matches(path.first()) && radios.isEmpty())
+            else require(path.first()=="A")
+            require(radios.isEmpty() || radios.length==path.size-1 && radios.all{it=='b'||it=='w'})
             require((kind=="probe" && r=="A.*") || path.drop(1).all { peerPattern.matches(it) })
             require(text.toByteArray().size<=240)
             require(when(kind){
                 "probe"->text.isEmpty() || text.matches(Regex("[0-9a-f]{16}"))
                 "collision"->text.isEmpty()
-                "msg","sos"->text.isNotBlank()
-                "pull"->text.isEmpty()
+                "msg","sos","peer"->text.isNotBlank()
+                "pull","hello"->text.isEmpty()
                 else->false
             })
             val names=labels.split('.').map { decoded(it) }
             require(names.size==path.size && names.all { it.length in 1..48 && it.none(Char::isISOControl) })
-            return MeshPacket(id,path,kind,text,proof,names)
+            return MeshPacket(id,path,kind,text,proof,names,radios)
         }
     }
 }
@@ -78,6 +85,11 @@ class MeshRouter(val id:String,private val pin:String,private val key:String,
                  private val forward:(String,ByteArray,Int)->String,
                  private val log:(String)->Unit,
                  private val receive:(String,String,String)->Unit={_,_,_->}) {
+    @Volatile var localName="Phone"
+    @Volatile var lastLaptop=0L
+    @Volatile var viaLaptop=""
+    var wifiForward:((String,ByteArray,Int)->String)?=null
+    var sawPeer:(String,String)->Unit={_,_->}
     @Volatile var paused=false
     @Volatile var collision=false
     @Volatile var laptop="Laptop"
@@ -91,7 +103,12 @@ class MeshRouter(val id:String,private val pin:String,private val key:String,
         check(!paused && pending==null) { "Wait for the laptop to collect the current reply." }
         require(text.isNotBlank() && text.toByteArray().size<=240 && !text.startsWith("pae1.")) { "Use 1–240 bytes of sample text." }
         val mid=UUID.randomUUID().toString().replace("-","").take(16)
-        val payload=if(key.isEmpty()) text else {
+        val payload=protect(mid,text)
+        pending=mid to payload
+        return mid
+    }
+    private fun protect(mid:String,text:String):String {
+        return if(key.isEmpty()) text else {
             val iv=ByteArray(12).also { SecureRandom().nextBytes(it) }
             val cipher=Cipher.getInstance("AES/GCM/NoPadding")
             val secret=key.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
@@ -99,8 +116,55 @@ class MeshRouter(val id:String,private val pin:String,private val key:String,
             cipher.updateAAD(mid.toByteArray())
             "pae1."+Base64.getEncoder().encodeToString(iv+cipher.doFinal(text.toByteArray()))
         }
-        pending=mid to payload
-        return mid
+    }
+    // Direct phone traffic has its own packet kinds and never impersonates a laptop.
+    // An Automatic retry reuses the identical ciphertext and ID on the other link.
+    fun direct(target:String,recipient:String,body:String?,transports:List<String>,
+               exchange:(String,ByteArray)->String):Pair<String,String>{
+        check(!paused && !collision){"Resume or rename this phone first."}
+        require(peerPattern.matches(target) && target!=id)
+        require(transports.isNotEmpty()){"No matching link. Refresh nearby devices."}
+        val mid=UUID.randomUUID().toString().replace("-","").take(16)
+        val kind=if(body==null)"hello" else "peer"
+        val text=if(body==null)"" else {
+            require(body.isNotBlank() && !body.startsWith("pae1.") && body.toByteArray().size<=240){"Use 1–240 bytes of text."}
+            protect(mid,body).also{require(it.toByteArray().size<=240){"Use up to 146 bytes for encrypted text."}}
+        }
+        val r="$id.$target"
+        val labels=encoded(localName)+"."+encoded(recipient)
+        val proof=mac(pin,"$mid|$r|$kind|$labels|$text")
+        val bytes=JSONObject().put("i",mid).put("r",r).put("k",kind).put("l",labels)
+            .put("t",text).put("s",proof).toString().toByteArray()
+        val packet=MeshPacket.parse(bytes,pin)
+        var reason="No receipt"
+        for(via in transports){
+            val result=try { exchange(via,bytes) }catch(e:Exception){
+                reason=when((e as? HopError)?.reason){
+                    'N'->"No recent Bluetooth signal"
+                    'C'->"Duplicate Bluetooth identity"
+                    'T'->"Bluetooth timed out"
+                    'B'->"Bluetooth unavailable"
+                    else->"$via did not respond"
+                }
+                continue
+            }
+            if(!packet.checked(pin,result)){reason="No matching receipt from $recipient";continue}
+            val ack=result.dropLast(11)
+            if(body==null && ack.startsWith("H|")){
+                val name=decoded(ack.substring(2))
+                require(name.isNotBlank() && name.length<=24 && name.none(Char::isISOControl))
+                sawPeer(target,name)
+                return via to name
+            }
+            if(ack=="D" && body!=null)return via to mid
+            when(ack){
+                "F$target"+"K"->error("Receiver rejected the message. Check the shared text key.")
+                "F$target"+"P"->error("The other phone is paused.")
+                "F$target"+"C"->error("Resolve the duplicate device name first.")
+            }
+            reason="Message unconfirmed"
+        }
+        error("$reason. Check the other phone before retrying.")
     }
     fun waiting()=pending!=null
     @Synchronized private fun report(ack:String):String {
@@ -129,8 +193,18 @@ class MeshRouter(val id:String,private val pin:String,private val key:String,
             return reply("F$id$why")
         }
         val pos=if(via=="Wi-Fi" && p.route.last()=="*")1 else p.route.indexOf(id)
-        if(pos<1 || (via=="Wi-Fi" && pos!=1))return error('R')
-        laptop=p.labels.first()
+        if(pos<1 || (pos>1 && via=="Wi-Fi" && p.radios.getOrNull(pos-1)!='w'))return error('R')
+        if(p.radios.isNotEmpty() && p.radios[pos-1]!=(if(via=="Wi-Fi")'w' else 'b'))return error('R')
+        val direct=p.kind=="hello" || p.kind=="peer"
+        if(direct){
+            sawPeer(p.route.first(),p.labels.first())
+            if(p.kind=="hello")return reply("H|"+encoded(localName))
+            if(collision)return error('C')
+        }else{
+            laptop=p.labels.first()
+            lastLaptop=System.currentTimeMillis()
+            viaLaptop=if(pos==1)via else "Via "+p.labels[pos-1]
+        }
         if(pos==p.route.lastIndex && p.kind=="collision"){
             collision=true
             log("This name already exists. Leave the room and choose another name.")
@@ -146,7 +220,7 @@ class MeshRouter(val id:String,private val pin:String,private val key:String,
                 val q=pending?:return error('R')
                 return reply("Q|"+q.first+"|"+encoded(q.second))
             }
-            val path=p.labels.joinToString(" → ")
+            val path=if(direct)p.labels.first()+" → "+localName+" · "+via else p.labels.joinToString(" → ")
             deliveryPath.set(path)
             try {
                 if(!inbox.accept(Packet(p.id,pin,"final",p.text)).startsWith("D"))return error('K')
@@ -155,9 +229,12 @@ class MeshRouter(val id:String,private val pin:String,private val key:String,
             return reply("D")
         }
         val next=p.route[pos+1]
-        if(p.kind=="msg" || p.kind=="sos")log("$via from "+p.labels[pos-1]+"  →  Bluetooth to "+p.labels[pos+1])
+        val overWifi=p.radios.getOrNull(pos)=='w'
+        val transport=if(overWifi)"Wi-Fi" else "Bluetooth"
+        if(p.kind=="msg" || p.kind=="sos")log("$via from "+p.labels[pos-1]+"  →  $transport to "+p.labels[pos+1])
         return try {
-            val receipt=forward(next,raw,p.route.lastIndex-pos)
+            val send=if(overWifi)wifiForward?:throw HopError('N') else forward
+            val receipt=send(next,raw,p.route.lastIndex-pos)
             if(!p.checked(pin,receipt))error('R')
             else {
                 if(p.kind=="msg" || p.kind=="sos")log(if(receipt.startsWith("D")) "Confirmed by "+p.labels.last() else "Downstream delivery failed")

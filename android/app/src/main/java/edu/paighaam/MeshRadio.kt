@@ -54,17 +54,19 @@ class MeshRadio(private val context:Context,private val me:String,private val pi
     }
     private fun peers():Map<String,List<Seen>> {
         val time=now()
-        nearby.entries.forEach{if(time-it.value.time>14000 && nearby.remove(it.key,it.value))log("${it.value.id}  ·  no beacon for 14 s. Cause unknown.")}
+        nearby.entries.forEach{if(time-it.value.time>22000 && nearby.remove(it.key,it.value))log("${it.value.id}  ·  no beacon for 22 s. Cause unknown.")}
         return nearby.values.groupBy{it.id}
     }
     fun isOn()=runCatching{manager?.adapter?.isEnabled==true}.getOrDefault(false)
+    fun peerIds():Set<String> = if(!isOn() || scanIssue.isNotEmpty())emptySet() else
+        peers().filterValues{it.size==1}.keys.take(24).toSet()
     fun weights():String {
         if(!isOn() || scanIssue.isNotEmpty())return ""
         return peers().values.mapNotNull { it.singleOrNull() }.sortedByDescending{it.rssi}.take(24)
             .joinToString(","){it.id+cost(it.rssi)}
     }
     fun describe():String {
-        if(!isOn())return "Bluetooth off · enable and restart"
+        if(!isOn())return "Bluetooth off · waiting for it to return"
         val found=peers()
         return when {
             scanIssue.isNotEmpty()->scanIssue
