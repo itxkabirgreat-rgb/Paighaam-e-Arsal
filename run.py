@@ -206,6 +206,7 @@ def main():
             task.cancel()
         if pending:
             loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+        loop.run_until_complete(MESH.sessions.clean(all_links=True))
         loop.run_until_complete(loop.shutdown_asyncgens())
         loop.close()
 

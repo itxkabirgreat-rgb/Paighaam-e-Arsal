@@ -15,6 +15,7 @@ import socket
 import time
 import unicodedata
 from .transport import NETWORKS
+from .sessions import Sessions, wlan
 
 PEER = re.compile('[a-f0-9]{8}')
 MAX_DEVICES = 24
@@ -54,13 +55,15 @@ def encode(text):
 def decode(text):
     return base64.b64decode(text+'='*(-len(text)%4),altchars=b'-_',validate=True).decode()
 
-def packet(pin,mid,route,kind,text,labels=None,kinds=()):
+def packet(pin,mid,route,kind,text,labels=None,kinds=(),desk=''):
     path='.'.join(route)
     names='.'.join(encode(n) for n in (labels or route))
     signed='|'.join([mid,path,kind,names,text])
-    radios=''.join(t[0] for t in kinds) if 'wifi' in kinds[1:] else ''
-    proof=mac(pin,'links|'+radios+'|'+signed if radios else signed)
+    radios=''.join(t[0] for t in kinds) if desk or 'wifi' in kinds[1:] else ''
+    material='links|'+radios+'|'+signed if radios else signed
+    proof=mac(pin,('desk|'+desk+'|' if desk else '')+material)
     body=dict(i=mid,r=path,k=kind,t=text,s=proof,l=names)
+    if desk:body["d"]=desk
     if radios:body["h"]=radios
     return (json.dumps(body,separators=(',',':'),ensure_ascii=False)+'\n').encode(),proof
 
@@ -84,7 +87,17 @@ def name_key(name):
 
 def parse_status(body,expected):
     try:
-        kind,n,battery,flags,title,peers,paused,pending=body.split('|')
+        fields=body.split('|')
+        metrics={}
+        if len(fields)==9:
+            extra=fields.pop().split(',')
+            if extra[0] in ('w','h') and len(extra)==2 and -126<=int(extra[1])<0:
+                metrics=dict(wifiDbm=int(extra[1]),hotspot=extra[0]=='h')
+        kind,n,battery,flags,title,peers,paused,pending=fields
+        if pending.endswith(('~b','~w')):
+            metrics['pickup']='ble' if pending[-1]=='b' else 'wifi'
+            pending=pending[:-2]
+            if not pending:raise ValueError
         label=decode(title).strip()
         if (kind!='P' or not PEER.fullmatch(n) or expected not in ('*',n)
             or not valid_name(label) or not 0<=int(battery)<=101 or not 0<=int(flags)<=15
@@ -96,7 +109,7 @@ def parse_status(body,expected):
             transport='wifi' if pair[-1]=='w' else 'ble'
             weights[pair[:8],transport]=1 if transport=='wifi' else int(pair[-1])
         flags=int(flags)
-        return dict(id=n,name=label,battery=int(battery) if int(battery)<=100 else None,
+        return dict(id=n,name=label,**metrics,battery=int(battery) if int(battery)<=100 else None,
                     wifi=bool(flags&1),paused=paused=='1',online=paused=='0',
                     radio=('Wi-Fi only' if flags&8 else 'Bluetooth error' if flags&4 else
                            'Bluetooth off' if flags&2 else 'Bluetooth enabled')),weights,pending
@@ -167,19 +180,22 @@ async def exchange(transport,peer,raw,hops):
                 writer.close()
         from bleak import BleakClient
         async with BleakClient(peer,timeout=8) as client:
-            for i in range(0,len(raw),20):
-                await client.write_gatt_char(WRITE,raw[i:i+20],response=True)
-            parts=[]
-            while len(parts)<=60:
-                answer=bytes(await client.read_gatt_char(READ,use_cached=False)).decode('ascii')
-                if not parts and answer=='W':
-                    await asyncio.sleep(.22)
-                    continue
-                if not answer.startswith('+'):return ''.join(parts)+answer
-                if len(answer)!=20:raise LinkFailure('Short Bluetooth response page.')
-                parts.append(answer[1:])
-                await client.write_gatt_char(WRITE,bytes((255,len(parts))),response=True)
-            raise LinkFailure('Bluetooth reply too long.')
+            return await gatt_io(client,raw)
+
+async def gatt_io(client,raw):
+    for i in range(0,len(raw),20):
+        await client.write_gatt_char(WRITE,raw[i:i+20],response=True)
+    parts=[]
+    while len(parts)<=60:
+        answer=bytes(await client.read_gatt_char(READ,use_cached=False)).decode('ascii')
+        if not parts and answer=='W':
+            await asyncio.sleep(.22)
+            continue
+        if not answer.startswith('+'):return ''.join(parts)+answer
+        if len(answer)!=20:raise LinkFailure('Short Bluetooth response page.')
+        parts.append(answer[1:])
+        await client.write_gatt_char(WRITE,bytes((255,len(parts))),response=True)
+    raise LinkFailure('Bluetooth reply too long.')
 
 def battery_penalty(battery,enabled):
     if not enabled or battery is None:return 0
@@ -247,6 +263,8 @@ def why(exc):
 class Mesh:
     def __init__(self,ble=ble_discover,lan=lan_discover,send=exchange):
         self.ble,self.lan,self.exchange=ble,lan,send
+        self.sessions=Sessions()
+        self.desk=''
         self.fingerprint=None
         self.reset()
 
@@ -259,6 +277,7 @@ class Mesh:
         self.incoming_paths={}
         self.last_route={}
         self.previous={}
+        self.previous_links={}
         self.name_owners={}
         self.log=deque(maxlen=100)
         self.peers={}
@@ -274,10 +293,14 @@ class Mesh:
 
     async def ask(self,pin,path,kind,mid,text):
         route=path['route']
-        raw,proof=packet(pin,mid,route,kind,text,list(map(self.label,route)),path['kinds'])
+        raw,proof=packet(pin,mid,route,kind,text,list(map(self.label,route)),path['kinds'],self.desk)
         transport=path['kinds'][0]
         peer=self.peers[route[1],transport]
-        answer=await self.exchange(transport,peer,raw,len(route)-1)
+        if transport=='ble' and self.exchange is exchange:
+            async with asyncio.timeout(14*(len(route)-1)+5):
+                answer=await self.sessions.exchange(route[1],peer,lambda client:gatt_io(client,raw))
+        else:
+            answer=await self.exchange(transport,peer,raw,len(route)-1)
         return check_reply(pin,proof,answer)
 
     async def scan(self,pin,hint='',acks=None,prefs=None):
@@ -288,7 +311,7 @@ class Mesh:
         confirmed,pending={},{}
         conflicts=set()
         deadline=time.monotonic()+85
-        def remember(n,transport,peer,cost):
+        def remember(n,transport,peer,cost,rssi=None):
             if not PEER.fullmatch(n):return
             key=n,transport
             if key in self.peers and self.peers[key]!=peer:
@@ -301,13 +324,15 @@ class Mesh:
             direct.add(n)
             self.peers[key]=peer
             edges['A',n,transport]=dict(a='A',b=n,type=transport,cost=cost,on=False,
-                                          reason='Waiting for a probe.')
+                                          reason='Waiting for a probe.',rssi=rssi)
         direct=set()
-        ble,lan=await asyncio.gather(self.ble(pin),self.lan(pin,hint),return_exceptions=True)
+        await self.sessions.clean()
+        held=self.sessions.connected()
+        ble,lan,signal=await asyncio.gather(self.ble(pin),self.lan(pin,hint),asyncio.to_thread(wlan),return_exceptions=True)
         if not isinstance(ble,Exception) and not isinstance(lan,Exception):
             # A busy peripheral can miss a single advertising window.
             current={n for n,_,_ in ble} | {n for n,_ in lan}
-            missing=self.last_ble-current
+            missing=self.last_ble-current-held.keys()
             self.last_ble=set()
             if missing:
                 self.event("A Bluetooth phone missed the first scan. Checking again.")
@@ -317,7 +342,12 @@ class Mesh:
                 except Exception as exc:issues.append('Second Bluetooth scan · '+why(exc))
         if isinstance(ble,Exception):issues.append('Laptop Bluetooth · '+why(ble))
         else:
-            for n,device,rssi in ble:remember(n,'ble',device,weight(rssi))
+            for n,device,rssi in ble:
+                valid=isinstance(rssi,int) and -126<=rssi<0
+                remember(n,'ble',device,weight(rssi) if valid else 9,rssi if valid else None)
+        for n,device in held.items():
+            if (n,'ble') not in self.peers:
+                remember(n,'ble',device,9)
         if isinstance(lan,Exception):issues.append('LAN discovery · '+why(lan))
         else:
             for n,ip in lan:remember(n,'wifi',ip,1)
@@ -343,8 +373,11 @@ class Mesh:
             n=link['b']
             try:
                 async with asyncio.timeout(max(.1,deadline-time.monotonic())):
+                    start=time.monotonic()
                     raw=await self.ask(pin,path,'probe',secrets.token_hex(8),acks.get(n,''))
                 node,neighbors,reply=parse_status(raw,n)
+                link['ms']=round((time.monotonic()-start)*1000)
+                if link['type']=='ble' and link['a']=='A':link['held']=n in self.sessions.connected()
             except Exception as exc:
                 reason=why(exc)
                 link.update(on=False,reason=reason,verified=False)
@@ -447,7 +480,7 @@ class Mesh:
         self.incoming_paths={}
         for n,mid in pending.items():
             if not nodes[n]['online'] or acks.get(n)==mid:continue
-            paths=routes(edges.values(),nodes,n,prefs=prefs)
+            paths=routes(edges.values(),nodes,n,mode=nodes[n].get('pickup','auto'),prefs=prefs)
             if not paths:continue
             try:
                 async with asyncio.timeout(max(.1,deadline-time.monotonic())):
@@ -455,13 +488,23 @@ class Mesh:
                 kind,ref,body=result.split('|')
                 if kind!='Q' or ref!=mid:raise LinkFailure('Unexpected reply ID.')
                 incoming.append(dict(id=mid,source=n,text=decode(body),route=paths[0]['route'][::-1]))
+                if self.desk:incoming[-1]['kinds']=paths[0]['kinds'][::-1]
                 self.incoming_paths[n]=(mid,paths[0])
             except Exception as exc:issues.append(self.label(n)+' · reply waiting · '+why(exc))
+        # Preserve the last missing edge as a dated failure, never as a live route.
+        for n,previous in self.previous_links.items():
+            if n not in nodes:continue
+            for kind in previous:
+                if ('A',n,kind) not in edges:
+                    issue=ble if kind=='ble' else lan
+                    reason=why(issue) if isinstance(issue,Exception) else ('No Bluetooth advertisement or open session this scan.' if kind=='ble' else 'No local Wi-Fi response this scan.')
+                    edges['A',n,kind]=dict(a='A',b=n,type=kind,on=False,verified=False,cost=0,reason=reason)
+        self.previous_links={n:{e['type'] for e in edges.values() if e['a']=='A' and e['b']==n} for n in nodes}
         if not known and not nodes:
             issues.append('No phones responded. Join the same room on the updated app, allow nearby devices and keep it open.')
         for issue in issues:
             if not self.log or self.log[0]['text']!=issue:self.event(issue)
-        self.snapshot=dict(nodes=nodes,edges=list(edges.values()),issues=issues,incoming=incoming,
+        self.snapshot=dict(wlan=signal if isinstance(signal,dict) else {},nodes=nodes,edges=list(edges.values()),issues=issues,incoming=incoming,
                            scanned=round(time.time()*1000))
         return self.snapshot
 
@@ -488,10 +531,13 @@ class Mesh:
         if any(t not in TRANSPORTS for t in prefs.values()):raise ValueError('Invalid transport.')
         if any(not isinstance(t,str) or not re.fullmatch('[a-f0-9]{16}',t) for t in acks.values()):
             raise ValueError('Invalid reply ID.')
+        desk=data.get('desk','')
+        if not isinstance(desk,str) or (desk and not PEER.fullmatch(desk)):
+            raise ValueError('Invalid desktop ID.')
         if action=='ack':
             # Only acknowledge replies already returned to this browser and decoded.
             confirmed=[]
-            if self.fingerprint==pin:
+            if self.fingerprint==pin and self.desk==desk:
                 for n,entry in list(self.incoming_paths.items()):
                     mid,path=entry
                     if acks.get(n)!=mid:continue
@@ -511,8 +557,10 @@ class Mesh:
             text=data.get('text','')
             if not isinstance(mid,str) or not re.fullmatch('[a-f0-9]{16}',mid):raise ValueError('Invalid message ID.')
             if not isinstance(text,str) or not text.strip() or len(text.encode())>240:raise ValueError('Use 1–240 UTF-8 bytes.')
-        if self.fingerprint!=pin:
+        if self.fingerprint!=pin or self.desk!=desk:
+            await self.sessions.clean(all_links=True)
             self.reset()
+            self.desk=desk
             self.fingerprint=pin
         settings=laptop.strip(),hint
         if action=='scan' or not self.snapshot or time.time()*1000-self.snapshot['scanned']>12000 or settings!=getattr(self,'settings',None):
