@@ -173,7 +173,7 @@ def main():
     server.loop = loop
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    print(f"Paighaam-e-Arsal v2.0 is running at {ORIGIN}   |   Press Ctrl+C to stop.", flush=True)
+    print(f"Paighaam-e-Arsal is running at {ORIGIN}   |   Press Ctrl+C to stop.", flush=True)
     try:
         webbrowser.open(ORIGIN)
         # Keep one event loop for all WinRT Bluetooth operations.
