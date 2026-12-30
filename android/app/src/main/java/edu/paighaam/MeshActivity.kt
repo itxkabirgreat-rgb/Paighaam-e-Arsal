@@ -1,285 +1,398 @@
 package edu.paighaam
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
-import android.graphics.Typeface
+import android.graphics.*
 import android.graphics.drawable.GradientDrawable
-import android.net.*
 import android.os.*
+import android.text.InputFilter
 import android.text.InputType
 import android.view.*
 import android.widget.*
-import java.net.Inet4Address
 import java.security.SecureRandom
-import java.text.SimpleDateFormat
-import java.util.*
+import java.util.UUID
+import kotlin.math.*
+
+private val night=Color.rgb(8,13,30)
+private val card=Color.rgb(21,30,57)
+private val ink=Color.rgb(243,247,255)
+private val muted=Color.rgb(173,191,222)
+private val mint=Color.rgb(98,238,214)
+private val violet=Color.rgb(107,72,247)
+private val blue=Color.rgb(41,104,225)
+private val coral=Color.rgb(255,147,154)
+
+private class SignalBanner(context:Context):View(context){
+    private val pen=Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dots=floatArrayOf(.12f,.6f,.48f,.20f,.87f,.6f,.52f,.85f)
+    private val edges=intArrayOf(0,1,1,2,2,3,3,0,0,2)
+    private val unit=resources.displayMetrics.density
+    override fun onDraw(canvas:Canvas){
+        val animate=ValueAnimator.areAnimatorsEnabled()
+        val phase=if(animate)(SystemClock.uptimeMillis()%4000)/4000f else .38f
+        pen.strokeWidth=1.3f*unit
+        for(i in edges.indices step 2){
+            val a=edges[i]*2;val b=edges[i+1]*2
+            val x=dots[a]*width;val y=dots[a+1]*height
+            val dx=dots[b]*width;val dy=dots[b+1]*height
+            pen.color=Color.argb(140,154,179,255)
+            canvas.drawLine(x,y,dx,dy,pen)
+            val t=(phase*2+i*.13f)%1f
+            pen.color=mint
+            canvas.drawCircle(x+(dx-x)*t,y+(dy-y)*t,2.2f*unit,pen)
+        }
+        for(i in dots.indices step 2){
+            val x=dots[i]*width;val y=dots[i+1]*height
+            pen.color=Color.argb(52,116,214,255)
+            canvas.drawCircle(x,y,(10+3*sin(phase*2*PI+i)).toFloat()*unit,pen)
+            pen.color=if(i==2)mint else ink
+            canvas.drawCircle(x,y,4*unit,pen)
+        }
+        if(animate && isShown && windowVisibility==VISIBLE)postInvalidateDelayed(42)
+    }
+    override fun onWindowVisibilityChanged(visibility:Int){super.onWindowVisibilityChanged(visibility);if(visibility==VISIBLE)invalidate()}
+}
 
 class MeshActivity:Activity(){
-    private lateinit var column:LinearLayout
+    private val main=Handler(Looper.getMainLooper())
+    private val prefs by lazy {getPreferences(MODE_PRIVATE)}
+    private val me by lazy {
+        prefs.getString("identity",null)?.takeIf{peerPattern.matches(it)} ?:
+          UUID.randomUUID().toString().take(8).also{prefs.edit().putString("identity",it).apply()}
+    }
+    private var mode=0
+    private var tab=0
+    private var via="Automatic"
+    private var selected=""
+    private var visibleRoom:RoomService?=null
+    private var joining=0L
+    private var draft=""
+    private var roomCode=""
+    private var seen=-1L
+    private var roster=""
+    private lateinit var body:LinearLayout
+    private lateinit var detail:TextView
+    private lateinit var deviceName:EditText
     private lateinit var code:EditText
     private lateinit var key:EditText
-    private lateinit var status:TextView
-    private lateinit var details:TextView
-    private lateinit var inbox:TextView
-    private lateinit var displayName:EditText
-    private lateinit var events:TextView
-    private lateinit var toggle:Button
-    private lateinit var pause:Button
-    private lateinit var legacy:Button
-    private lateinit var transports: List<Button>
+    private lateinit var join:Button
+    private lateinit var target:Button
+    private lateinit var route:Button
     private lateinit var compose:EditText
     private lateinit var send:Button
-    private lateinit var messages:TextView
-    private lateinit var identity:TextView
-    private lateinit var instructions:TextView
-    private lateinit var newCode:Button
-    private lateinit var nameLabel:TextView
-    private lateinit var me:String
-    private var userName=""
-    private var mode=0
-    private var wantRadio=false
-    private var radioError=""
-    private var room=""
-    @Volatile private var radio:MeshRadio?=null
-    private var lan:MeshLan?=null
-    private var router:MeshRouter?=null
-    @Volatile private var ip=""
-    private var lastNet:String?=null
-    private var lastRadio=true
-    private var version=0
-    private val handler=Handler(Looper.getMainLooper())
-    private val clock=SimpleDateFormat("HH:mm:ss",Locale.US)
-    private val accent=Color.rgb(94,236,212)
-    private val white=Color.rgb(245,245,255)
-    private val dim=Color.rgb(180,184,214)
-    private val base=Color.rgb(27,30,53)
-    private val violet=Color.rgb(105,69,224)
-    private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
-    private fun shape(vararg colors:Int)=GradientDrawable(GradientDrawable.Orientation.TL_BR,colors).apply{cornerRadius=dp(15).toFloat()}
-    private fun <T:View> add(v:T,gap:Int=12):T{
-        column.addView(v,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(gap)})
+    private lateinit var status:TextView
+    private lateinit var chat:LinearLayout
+    private lateinit var devices:LinearLayout
+    private lateinit var network:TextView
+    private lateinit var log:TextView
+    private lateinit var pause:Button
+    private val choices=listOf("Automatic","Bluetooth","Wi-Fi")
+    private fun dp(n:Int)=(resources.displayMetrics.density*n).roundToInt()
+    private fun shape(a:Int,b:Int=a,r:Int=17)=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(a,b)).apply{
+        cornerRadius=dp(r).toFloat();setStroke(dp(1),Color.argb(24,186,210,255))
+    }
+    private fun col()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+    private fun row()=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
+    private fun <T:View> put(parent:LinearLayout,v:T,gap:Int=9):T{
+        parent.addView(v,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(gap)})
         return v
     }
-    private fun label(s:String,size:Int=15,tone:Int=dim)=add(TextView(this).apply{
-        text=s;textSize=size.toFloat();setTextColor(tone);setLineSpacing(dp(3).toFloat(),1f)
-    })
-    private fun button(s:String)=Button(this).apply{
-        text=s;textSize=16f;isAllCaps=false;background=shape(base,base);setTextColor(white)
-        typeface=Typeface.DEFAULT_BOLD;minHeight=dp(48)
+    private fun slab()=put(body,col(),12).apply{
+        setPadding(dp(15),dp(9),dp(15),dp(16));background=shape(card,Color.rgb(15,23,45))
     }
-    private fun field(s:String,secret:Boolean=false)=add(EditText(this).apply{
-        hint=s;textSize=17f;setHintTextColor(dim);setTextColor(white);setSingleLine(true)
-        inputType=if(secret)InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_NUMBER
-        background=shape(base,base);setPadding(dp(17),dp(14),dp(17),dp(14));isSaveEnabled=false
+    private fun label(parent:LinearLayout,s:String,size:Int=15,c:Int=muted,bold:Boolean=false)=put(parent,TextView(this).apply{
+        text=s;textSize=size.toFloat();setTextColor(c);setLineSpacing(dp(2).toFloat(),1f)
+        if(bold)typeface=Typeface.DEFAULT_BOLD
+    },6)
+    private fun button(s:String,lit:Boolean=false,action:()->Unit)=Button(this).apply{
+        text=s;textSize=15f;isAllCaps=false;minHeight=dp(48);setTextColor(ink)
+        setPadding(dp(9),dp(8),dp(9),dp(8));typeface=Typeface.DEFAULT_BOLD
+        background=if(lit)shape(violet,blue) else shape(Color.rgb(32,44,78))
+        setOnClickListener{v->
+            v.animate().cancel();v.alpha=.66f;v.animate().alpha(1f).setDuration(170).start()
+            action()
+        }
+    }
+    private fun field(parent:LinearLayout,h:String,kind:Int,limit:Int,multi:Boolean=false)=put(parent,EditText(this).apply{
+        inputType=kind;setSingleLine(!multi)
+        if(multi){minLines=2;maxLines=4;gravity=Gravity.TOP or Gravity.START}
+        filters=arrayOf(InputFilter.LengthFilter(limit));isSaveEnabled=false
+        textSize=17f;hint=h;setHintTextColor(muted);setTextColor(ink)
+        background=shape(night,night,13);setPadding(dp(13),dp(12),dp(13),dp(12))
     })
-    private fun log(s:String){events.text=(clock.format(Date())+"   "+s+"\n\n"+events.text).take(3800)}
-    override fun onCreate(state:Bundle?){
-        super.onCreate(state)
-        val scroll=ScrollView(this).apply{background=shape(Color.rgb(21,18,49),Color.rgb(7,12,24))}
-        column=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(14),dp(20),dp(38))}
-        scroll.addView(column)
-        scroll.setOnApplyWindowInsetsListener{v,i->
+    private fun tabs(parent:LinearLayout,titles:List<String>,index:Int,select:(Int)->Unit){
+        val r=put(parent,row())
+        titles.forEachIndexed{i,s->
+            val b=button(s,i==index){
+                for(j in 0 until r.childCount)r.getChildAt(j).background=if(j==i)shape(violet,blue) else shape(card)
+                select(i)
+            }.apply{
+                setPadding(dp(2),dp(7),dp(2),dp(7))
+                setAutoSizeTextTypeUniformWithConfiguration(11,15,1,android.util.TypedValue.COMPLEX_UNIT_SP)
+            }
+            r.addView(b,LinearLayout.LayoutParams(0,dp(47),1f).apply{if(i>0)marginStart=dp(5)})
+        }
+    }
+    private fun pop(text:String)=Toast.makeText(this,text,Toast.LENGTH_LONG).show()
+    override fun onCreate(saved:Bundle?){
+        super.onCreate(saved)
+        val page=ScrollView(this).apply{
+            isFillViewport=true;background=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(Color.rgb(19,22,54),night))
+        }
+        page.setOnApplyWindowInsetsListener{v,i->
             @Suppress("DEPRECATION")
-            v.setPadding(i.systemWindowInsetLeft,i.systemWindowInsetTop,i.systemWindowInsetRight,i.systemWindowInsetBottom);i}
-        setContentView(scroll)
-        val prefs=getPreferences(MODE_PRIVATE)
-        me=prefs.getString("identity",null)?.takeIf{peerPattern.matches(it)} ?: UUID.randomUUID().toString().take(8)
-        prefs.edit().putString("identity",me).apply()
-        label("PAIGHAAM-E-ARSAL",14,accent).typeface=Typeface.DEFAULT_BOLD
-        identity=label("Join a room",28,white).apply{typeface=Typeface.DEFAULT_BOLD}
-        instructions=label("Give each device a unique name. Enter the same room code on each phone and the laptop.")
-        nameLabel=label("DEVICE NAME",12,accent)
-        displayName=field("Your device name")
-        displayName.inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-        displayName.filters=arrayOf(android.text.InputFilter.LengthFilter(24))
-        displayName.setText(prefs.getString("name","").orEmpty().take(24).ifBlank{Build.MODEL.take(17)+" "+me.takeLast(4)})
-        label("CONNECTION",12,accent)
-        val row=add(LinearLayout(this))
-        transports=listOf("Automatic","Bluetooth","Wi-Fi").mapIndexed{i,title->
-            button(title).apply {
-                textSize=14f;setPadding(0,0,0,0)
-                row.addView(this,LinearLayout.LayoutParams(0,dp(48),1f).apply{marginEnd=dp(4)})
-                setOnClickListener{mode=i;update()}
-            }
+            v.setPadding(i.systemWindowInsetLeft,i.systemWindowInsetTop,i.systemWindowInsetRight,i.systemWindowInsetBottom)
+            i
         }
-        label("ROOM CODE",12,accent)
-        code=field("Eight digits")
-        code.filters=arrayOf(android.text.InputFilter.LengthFilter(8))
-        newCode=add(button("Generate a room code")).apply{setOnClickListener{
-            code.setText((SecureRandom().nextInt(90000000)+10000000).toString())
-        }}
-        newCode.performClick()
-        key=field("Optional text key · leave blank for demo",true)
-        toggle=add(button("Join room")).apply{setOnClickListener{if(router==null)start() else stop("Left the room")}}
-        status=label("Ready to join",17,white)
-        details=label("Keep this screen open while connected.",14)
-        messages=label("MESSAGES",12,accent)
-        inbox=label("Messages from your laptop will appear here.",16,white).apply{
-            background=shape(Color.rgb(37,38,83),base)
-            setPadding(dp(16),dp(16),dp(16),dp(16))
-            setTextIsSelectable(true)
+        body=col().apply{setPadding(dp(16),dp(12),dp(16),dp(28))}
+        page.addView(body);setContentView(page)
+        val current=RoomService.active
+        if(current==null)setup() else open(current)
+    }
+    private fun header(mainText:String,sub:String){
+        body.removeAllViews()
+        val hero=put(body,row(),2).apply{
+            setPadding(dp(17),dp(13),dp(12),dp(18))
+            background=shape(Color.rgb(61,42,142),Color.rgb(11,67,102),23)
         }
-        compose=field("Write a message to the laptop")
-        compose.inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        compose.setSingleLine(false);compose.maxLines=4
-        send=add(button("Send to laptop")).apply{
-            background=shape(violet,Color.rgb(56,99,206))
-            setOnClickListener {
-                val session=router ?: return@setOnClickListener
-                val body=compose.text.toString().trim()
-                try{
-                    session.queue(body)
-                    appendMessage("You · queued for next scan",body)
-                    compose.text.clear()
-                    summary()
-                }catch(e:Exception){compose.error=e.message}
-            }
-        }
-        pause=add(button("Pause this phone")).apply{setOnClickListener{
-            router?.let{it.paused=!it.paused;log(if(it.paused)"Paused by user" else "Resumed by user");update();summary()}
-        }}
-        label("SESSION LOG",12,accent)
-        events=label("Keep your room code private.",14,white)
-        events.background=shape(base,Color.rgb(15,20,39));events.setPadding(dp(15),dp(15),dp(15),dp(15))
-        legacy=add(button("Open original relay tools")).apply{setOnClickListener{startActivity(Intent(this@MeshActivity,MainActivity::class.java))}}
-        update()
+        val left=col()
+        hero.addView(left,LinearLayout.LayoutParams(0,-2,1f))
+        label(left,"PAIGHAAM-E-ARSAL",12,mint,true).letterSpacing=.09f
+        label(left,mainText,23,ink,true)
+        detail=label(left,sub,14,ink)
+        hero.addView(SignalBanner(this),LinearLayout.LayoutParams(dp(94),dp(80)))
+        hero.alpha=0f;hero.animate().alpha(1f).setDuration(270).start()
+        (body.parent as ScrollView).scrollTo(0,0)
     }
-    private fun appendMessage(by:String,body:String) {
-        inbox.text=(clock.format(Date())+"  ·  "+by+"\n"+body+"\n\n"+inbox.text).take(6000)
+    private fun setup(){
+        visibleRoom=null;joining=0L;tab=0;selected="";draft="";via="Automatic"
+        header("Join a room","One code for all your devices")
+        val form=slab()
+        label(form,"Device name",15,ink,true)
+        deviceName=field(form,"Choose a unique name",InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS,24)
+        deviceName.setText(prefs.getString("name","").orEmpty().ifBlank{Build.MODEL.take(17)+" "+me.takeLast(4)})
+        label(form,"Room code",15,ink,true)
+        code=field(form,"Eight digits",InputType.TYPE_CLASS_NUMBER,8)
+        code.letterSpacing=.12f
+        fun generate(){code.setText((SecureRandom().nextInt(90000000)+10000000).toString())}
+        if(roomCode.isEmpty())generate() else code.setText(roomCode)
+        put(form,button("Generate a new code"){generate()})
+        label(form,"Use the same code on all devices. The device that makes it has no special role.",14)
+        label(form,"Connection",15,ink,true)
+        tabs(form,choices,mode){mode=it}
+        put(form,button("Optional text encryption"){
+            if(key.visibility==View.GONE)key.visibility=View.VISIBLE else {key.setText("");key.visibility=View.GONE}
+        })
+        key=field(form,"Shared key · 32 hex digits",InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,32)
+        key.visibility=View.GONE
+        join=put(body,button("Join room",true){startRoom()})
+        label(body,"While joined, a foreground service listens for messages. Leave the room to stop it and clear this session.",14)
+        put(body,button("Open original relay tools"){startActivity(Intent(this,MainActivity::class.java))})
+        if(RoomService.errorMessage.isNotEmpty())label(body,RoomService.errorMessage,15,coral)
     }
-    private fun update(){
-        val active=router!=null
-        transports.forEachIndexed{i,b->b.isEnabled=!active;b.background=if(i==mode)shape(violet,Color.rgb(63,92,213)) else shape(base,base)}
-        listOf(displayName,nameLabel,key,newCode,instructions,legacy).forEach{it.visibility=if(active)View.GONE else View.VISIBLE}
-        listOf(pause,messages,inbox,compose,send).forEach{it.visibility=if(active)View.VISIBLE else View.GONE}
-        identity.text=if(active)userName else "Join a room"
-        code.isEnabled=!active
-        toggle.text=if(active)"Leave room" else "Join room"
-        toggle.background=if(active)shape(base,base) else shape(violet,Color.rgb(66,104,219))
-        pause.text=if(router?.paused==true)"Resume this phone" else "Pause this phone"
-        if(active)window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-    }
-    private fun battery()=getSystemService(BatteryManager::class.java)?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf{it in 0..100}?:101
-    @Suppress("DEPRECATION")
-    private fun wifi():String{
-        val cm=getSystemService(ConnectivityManager::class.java)?:return ""
-        for(net in cm.allNetworks){
-            if(cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)!=true)continue
-            val ip=cm.getLinkProperties(net)?.linkAddresses?.firstOrNull{it.address is Inet4Address}?.address?.hostAddress
-            if(ip!=null&&privateIp(ip))return ip
-        }
-        return ""
-    }
-    private fun permissions()=if(Build.VERSION.SDK_INT>=31)arrayOf(Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT,Manifest.permission.BLUETOOTH_ADVERTISE)
+    private fun permissions()=if(Build.VERSION.SDK_INT>=31)
+        arrayOf(Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT,Manifest.permission.BLUETOOTH_ADVERTISE)
         else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,results:IntArray){
-        super.onRequestPermissionsResult(requestCode,permissions,results)
-        if(requestCode==10 && router==null){
-            if(results.isNotEmpty()&&results.all{it==PackageManager.PERMISSION_GRANTED})start()
-            else if(mode==0)start(allowBluetooth=false)
-            else {
-                status.text="Bluetooth permission denied"
-                details.text="Allow Nearby devices or Location on older Android, or choose Wi-Fi."
-                log(details.text.toString())
-            }
-        }
-    }
-    private fun start(allowBluetooth:Boolean=true){
+    private fun startRoom(asked:Boolean=false){
         val pin=code.text.toString().trim()
-        val chosen=displayName.text.toString().trim()
-        if(chosen.isEmpty() || chosen.any{it.isISOControl()}){
-            displayName.error="Enter a device name";return
-        }
+        val chosen=deviceName.text.toString().trim()
         val secret=key.text.toString().trim()
-        if(!pin.matches(Regex("[0-9]{8}"))){code.error="Enter eight digits";return}
-        if(secret.isNotEmpty()&&!secret.matches(Regex("[0-9a-fA-F]{32}"))){key.error="Enter 32 hex digits or leave blank";return}
-        if(allowBluetooth && mode!=2 && permissions().any{checkSelfPermission(it)!=PackageManager.PERMISSION_GRANTED}){
-            requestPermissions(permissions(),10);return
-        }
-        userName=chosen
-        getPreferences(MODE_PRIVATE).edit().putString("name",userName).apply()
-        if(room!=pin){room=pin;inbox.text="";compose.text.clear();events.text=""}
-        inbox.hint="Waiting for your first message"
-        wantRadio=allowBluetooth && mode!=2
-        radioError=if(allowBluetooth)"" else "Bluetooth permission denied. Using Wi-Fi only."
-        val token=++version
-        fun report(s:String)=runOnUiThread{if(version==token)log(s)}
-        try{
-            val localName=userName
-            val session=MeshRouter(me,pin,secret,{
-                val ble=radio
-                val flags=(if(ip.isEmpty())0 else 1)+(if(ble?.isOn()==true)0 else 2)+
-                    (if(radioError.isEmpty() && ble?.scanIssue.isNullOrEmpty())0 else 4)+(if(!wantRadio)8 else 0)
-                listOf(battery().toString(),flags.toString(),encoded(localName),ble?.weights().orEmpty()).joinToString("|")
-            },{to,packet,hops->radio?.hop(to,packet,hops)?:throw HopError('B')},{entry->
-                report(entry)
-                if(entry.startsWith("Laptop received reply"))runOnUiThread{if(version==token)appendMessage("Receipt",entry)}
-            },{text,path,ref->runOnUiThread {
-                if(version==token){
-                    appendMessage("$path  ·  $ref",text)
-                    Toast.makeText(this,"Message received from "+path.substringBefore(" → "),Toast.LENGTH_SHORT).show()
-                }
-            }})
-            router=session
-            if(wantRadio)try {
-                val ble=MeshRadio(this,me,pin,::report,session::process)
-                radio=ble;ble.start()
-            }catch(e:Exception){
-                radio?.stop();radio=null
-                radioError=e.message?:"Cannot start Bluetooth"
-                if(mode==1)throw e
-                log(radioError+" · Looking for Wi-Fi.")
-            }
-            update();log("Joined as $userName · waiting for laptop scan")
-            handler.post(object:Runnable{
-                override fun run(){
-                    if(token!=version)return
-                    val next=if(mode==1)"" else runCatching{wifi()}.getOrDefault("")
-                    if(lastNet!=next){
-                        lan?.stop();lan=null;ip="";lastNet=next
-                        if(next.isEmpty())log(if(mode==1)"Bluetooth only" else "Waiting for a private Wi-Fi network.")
-                        else try{
-                            lan=MeshLan(next,me,pin,::report,session::process)
-                            lan?.start();ip=next
-                        }catch(_:Exception){lan?.stop();lan=null;log("LAN unavailable. Check port 43619 and restart.")}
-                    }
-                    if(lastRadio && radio?.isOn()==false)log("Bluetooth switched off here. Turn it back on and restart the mesh.")
-                    lastRadio=radio?.isOn()==true
-                    summary();handler.postDelayed(this,2200)
-                }
+        if(chosen.isBlank()||chosen.any{it.isISOControl()}){deviceName.error="Choose a valid name";return}
+        if(!Regex("[0-9]{8}").matches(pin)){code.error="Enter all eight digits";return}
+        if(secret.isNotEmpty()&&!Regex("[a-fA-F0-9]{32}").matches(secret)){key.error="Enter 32 hex digits";return}
+        val missing=if(mode==2)emptyList() else permissions().filter{checkSelfPermission(it)!=PackageManager.PERMISSION_GRANTED}
+        if(!asked && missing.isNotEmpty()){requestPermissions(missing.toTypedArray(),10);return}
+        if(missing.isNotEmpty() && mode==1){pop("Allow nearby devices access or choose Wi-Fi.");return}
+        if(missing.isNotEmpty())pop("Bluetooth permission denied. Joining on Wi-Fi only.")
+        prefs.edit().putString("name",chosen).apply()
+        roomCode=pin
+        try {
+            RoomService.errorMessage=""
+            startForegroundService(Intent(this,RoomService::class.java).apply{
+                putExtra("name",chosen);putExtra("me",me);putExtra("pin",pin);putExtra("key",secret)
+                putExtra("mode",if(missing.isNotEmpty())2 else mode)
             })
-        }catch(e:Exception){stop(e.message?:"Cannot start Bluetooth")}
+            joining=SystemClock.elapsedRealtime();join.isEnabled=false;join.text="Joining…"
+        }catch(e:Exception){pop(e.message?:"Cannot open room")}
     }
-    private fun summary(){
-        val session=router?:return
-        val ble=radio
-        val state=when{
-            session.collision->"Name already exists. Leave the room and rename this phone."
-            session.paused->"Paused on this phone"
-            !wantRadio && ip.isEmpty()->"Join a private Wi-Fi network"
-            ble?.ready==true && ble.isOn() && ip.isNotEmpty()->"Listening on Bluetooth and Wi-Fi"
-            ip.isNotEmpty()->"Listening on Wi-Fi"
-            ble?.isOn()!=true->"Bluetooth unavailable"
-            !ble.ready->"Waiting for Bluetooth advertising"
-            else->"Listening on Bluetooth"
+    override fun onRequestPermissionsResult(c:Int,p:Array<out String>,r:IntArray){
+        super.onRequestPermissionsResult(c,p,r)
+        if(c==10 && visibleRoom==null)startRoom(true)
+    }
+    private fun open(room:RoomService){
+        visibleRoom=room;joining=0;roomCode=room.pin
+        header(room.name,"Finding nearby devices…")
+        tabs(body,listOf("Messages","Devices","Session log"),tab){i->
+            if(i!=tab){
+                if(tab==0)draft=compose.text.toString()
+                tab=i;open(room)
+            }
         }
-        status.text=state
-        details.text=listOfNotNull(ble?.describe(),radioError.ifEmpty{null},if(ip.isEmpty())null else "Wi-Fi  ·  $ip",
-            "Keep this screen open. The laptop collects replies on Scan.").joinToString("\n")
-        send.isEnabled=!session.paused && !session.waiting() && !session.collision
-        send.text=if(session.waiting())"Queued · scan on the laptop" else "Send to "+session.laptop
+        seen=-1;roster=""
+        when(tab){
+            0->chatPanel(room)
+            1->devicePanel(room)
+            else->log=label(slab(),"",14,ink).apply{setTextIsSelectable(true)}
+        }
+        put(body,button("Leave room"){
+            AlertDialog.Builder(this).setTitle("Leave this room?")
+                .setMessage("Messages and any unsent laptop reply will be cleared.")
+                .setNegativeButton("Stay",null).setPositiveButton("Leave"){_,_->room.finishRoom();setup()}.show()
+        }).setTextColor(coral)
+        showState(room)
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("notice",false)){
+            prefs.edit().putBoolean("notice",true).apply()
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),11)
+        }
     }
-    private fun stop(reason:String){
-        ++version;lastNet=null;lastRadio=true;ip=""
-        lan?.stop();radio?.stop();lan=null;radio=null;router=null
-        status.text="Stopped";details.text=reason;update();log(reason)
+    private fun select(room:RoomService){
+        val peers=room.devices()
+        val options=listOf(room.router.laptop+" · via laptop scans")+peers.map{
+            it.name+" · "+it.links.joinToString(" / ")+" · "+it.id.takeLast(4)
+        }
+        AlertDialog.Builder(this).setTitle("Send to").setItems(options.toTypedArray()){_,i->
+            selected=if(i==0)"A" else peers[i-1].id
+            via="Automatic";showState(room)
+        }.setNeutralButton("Refresh"){_,_->room.refresh();pop("Looking for nearby phones. Open the list again in a moment.")}.show()
     }
-    override fun onStop(){
-        if(router!=null)stop("App left the foreground. Tap Join room to resume.")
-        super.onStop()
+    private fun chatPanel(room:RoomService){
+        val panel=slab()
+        label(panel,"Send to",14,mint,true)
+        target=put(panel,button("Choose recipient"){select(room)})
+        route=put(panel,button("Automatic"){
+            AlertDialog.Builder(this).setTitle("Send this message over").setItems(choices.toTypedArray()){_,i->
+                via=choices[i];showState(room)
+            }.show()
+        })
+        status=label(panel,"",14)
+        compose=field(panel,"Write a message…",InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE,240,true)
+        compose.setText(draft)
+        send=put(panel,button("Send",true){
+            try{
+                if(selected.isEmpty())select(room)
+                else{
+                    room.send(selected,compose.text.toString().trim(),via)
+                    compose.setText("");draft="";showState(room)
+                }
+            }catch(e:Exception){pop(e.message?:"Cannot send")}
+        })
+        val box=slab()
+        label(box,"Room messages",16,ink,true)
+        chat=put(box,col())
     }
+    private fun devicePanel(room:RoomService){
+        network=label(slab(),"",15,ink)
+        devices=put(body,col())
+        put(body,button("Refresh nearby phones",true){room.refresh();pop("Looking for phones in this room")})
+        pause=put(body,button("Pause this phone"){
+            room.router.paused=!room.router.paused
+            room.log(if(room.router.paused)"Paused on this phone" else "Resumed on this phone")
+            showState(room)
+        })
+        put(body,button("Show room code"){
+            AlertDialog.Builder(this).setTitle("Room code").setMessage(room.pin).setPositiveButton("Done",null).show()
+        })
+        label(body,"A phone appears when it shares a network or advertises Bluetooth nearby. Tap a phone to start a direct message.",14)
+    }
+    private fun showState(room:RoomService){
+        val peers=room.devices()
+        val router=room.router
+        val age=(System.currentTimeMillis()-router.lastLaptop).coerceAtLeast(0)/1000
+        val pc=when{
+            router.lastLaptop==0L->"No laptop scan yet"
+            age>45->"Last laptop contact "+age+"s ago"
+            else->router.laptop+" · "+router.viaLaptop+" · "+age+"s ago"
+        }
+        detail.text=when{
+            router.collision->"Name already exists. Leave and rename this device."
+            router.paused->"Paused · Resume in Devices"
+            peers.any{it.name.equals(room.name,true)}->"Duplicate name nearby. Rename one phone."
+            else->peers.size.toString()+" nearby "+(if(peers.size==1)"phone" else "phones")+"\n"+pc
+        }
+        if(tab==1){
+            network.text="Bluetooth   "+room.radioState+"\nWi-Fi   "+room.wifiState+"\n"+pc
+            pause.text=if(router.paused)"Resume this phone" else "Pause this phone"
+            if(roster!=peers.toString()){
+                roster=peers.toString();devices.removeAllViews()
+                if(peers.isEmpty())label(devices,"Looking for phones. Check the code, Wi-Fi and Bluetooth permissions on both devices.")
+                for(d in peers)put(devices,button(d.name+" · "+d.id.takeLast(4)+"\n"+d.links.joinToString("  /  ")){
+                    selected=d.id;via="Automatic";tab=0;open(room)
+                })
+            }
+            return
+        }
+        if(tab==2){val entries=room.events();if(log.text.toString()!=entries)log.text=entries;return}
+        val laptop=selected=="A"
+        val other=peers.find{it.id==selected}
+        target.text=when{
+            laptop->router.laptop+"   ▾"
+            selected.isEmpty()->"Choose a phone or laptop   ▾"
+            else->(other?.name?:"Unavailable")+" · "+selected.takeLast(4)+"   ▾"
+        }
+        route.visibility=if(other==null)View.GONE else View.VISIBLE
+        route.text="Connection · $via   ▾"
+        val linkOk=other!=null && (via=="Automatic" || via in other.links)
+        status.text=when{
+            router.collision->"Choose a different name before sending."
+            router.paused->"Resume in Devices to send."
+            laptop && router.waiting()->"Queued. Enable Auto-refresh on the laptop to collect and confirm."
+            laptop->"The laptop collects messages on Scan or Auto-refresh."
+            selected==""->"Choose a recipient. Phones can send directly, even without a laptop."
+            other==null->"Phone unavailable. Refresh in Devices or pick another recipient."
+            !linkOk->"No matching connection. Try Automatic."
+            else->"Direct · "+other.links.joinToString(" / ")
+        }
+        send.isEnabled=!router.paused && !router.collision && !room.sending.get() &&
+            (selected.isEmpty() || (laptop && !router.waiting()) || linkOk)
+        send.alpha=if(send.isEnabled)1f else .6f
+        send.text=when{
+            room.sending.get()->"Sending…"
+            selected==""->"Choose recipient"
+            laptop && router.waiting()->"Waiting for laptop"
+            laptop->"Queue for laptop"
+            else->"Send message"
+        }
+        if(seen!=room.version){
+            val initial=seen<0;seen=room.version
+            val history=room.history()
+            chat.removeAllViews()
+            if(history.isEmpty())label(chat,"Incoming messages and receipts will appear here.")
+            for((i,line) in history.asReversed().withIndex()){
+                val block=put(chat,col(),7).apply{
+                    background=if(line.own)shape(Color.rgb(61,57,148),Color.rgb(38,69,141)) else shape(Color.rgb(14,66,76))
+                    setPadding(dp(11),dp(4),dp(11),dp(11))
+                }
+                (block.layoutParams as LinearLayout.LayoutParams).apply{
+                    if(line.own)marginStart=dp(22) else marginEnd=dp(22)
+                }
+                label(block,line.title+" · "+line.time,12,if(line.own)ink else mint,true)
+                label(block,line.body,16,ink).setTextIsSelectable(true)
+                if(i==0){
+                    if(!initial && !line.own)pop("New message · "+line.title)
+                    block.alpha=.1f;block.translationY=dp(8).toFloat()
+                    block.animate().alpha(1f).translationY(0f).setDuration(230).start()
+                }
+            }
+        }
+    }
+    private val poll=object:Runnable{
+        override fun run(){
+            val room=RoomService.active
+            if(room!=visibleRoom){
+                if(room==null)setup() else open(room)
+            }else if(room!=null)showState(room)
+            else if(joining>0 && SystemClock.elapsedRealtime()-joining>5000){
+                join.text="Join room";join.isEnabled=true;joining=0
+                pop(RoomService.errorMessage.ifEmpty{"Room did not start. Try joining again."})
+            }
+            main.postDelayed(this,if(joining>0)200 else 1000)
+        }
+    }
+    override fun onStart(){super.onStart();main.post(poll)}
+    override fun onStop(){main.removeCallbacks(poll);super.onStop()}
 }
