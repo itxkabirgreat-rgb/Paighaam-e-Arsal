@@ -14,6 +14,8 @@ ids=[f'{i:08d}' for i in range(1,7)]
 names=['Adeel','Sara','Blue','Fourth','Fifth','Sixth']
 room='12345678'
 sent=[]
+interrupted=False
+attempts=[]
 async def ble(pin):return [(id,id,-47) for id in ids[:4]]
 async def lan(pin,hint):return [(id,'192.168.1.'+str(i+1)) for i,id in enumerate(ids[:4])]
 async def exchange(kind,peer,raw,hops):
@@ -24,7 +26,10 @@ async def exchange(kind,peer,raw,hops):
         others=','.join(o+'2' for o in ids if o!=n)
         result='P|'+n+'|82|1|'+mesh.encode(names[i])+'|'+others+'|0|'+('abcd123456789abc' if i==0 and not frame['t'] else '')
     elif frame['k']=='pull':result='Q|abcd123456789abc|'+mesh.encode('پیغام received')
-    elif frame['k']=='msg':sent.append((kind,frame['r']))
+    elif frame['k']=='msg':
+        attempts.append(frame['i'])
+        if interrupted:raise mesh.LinkFailure('Radio disconnected during send')
+        sent.append((kind,frame['r']))
     return result+mesh.mac(room,frame['s']+'|'+result)
 run.MESH=mesh.Mesh(ble,lan,exchange)
 server=run.ThreadingHTTPServer(('127.0.0.1',0),run.Handler)
@@ -65,16 +70,41 @@ with sync_playwright() as pl:
     assert sent[-1]==('wifi','A.00000003.00000002'),sent
     assert 'Study PC → Blue → Sara' in page.inner_text('#chat')
     page.select_option('#batch','ble')
+    page.fill('#letter','Via Bluetooth')
     page.click('#sendNow')
     page.wait_for_selector('.receipt')
     assert sent[-1][0]=='ble',sent
     page.select_option('#batch','wifi')
-    assert page.is_disabled('#sendNow')
+    assert page.inner_text('#sendNow')=='Save draft & retry'
     page.select_option('#choice','auto')
     assert not page.is_disabled('#sendNow')
+    page.fill('#letter','Via Wi-Fi')
     page.click('#sendNow')
     page.wait_for_selector('.receipt')
     assert sent[-1]==('wifi','A.00000002')
+    # Disconnect between selecting Send and the receipt. The timer must
+    # rediscover the path and send the saved ID without another click.
+    interrupted=True
+    page.fill('#letter','Hold until the radio returns')
+    page.click('#sendNow')
+    page.wait_for_function("!document.querySelector('#scan').disabled")
+    assert page.is_visible('#drafts')
+    assert page.input_value('#letter')==''
+    queued=attempts[-1]
+    interrupted=False
+    page.wait_for_selector('#drafts',state='hidden',timeout=20000)
+    assert queued==attempts[-1] and attempts.count(queued)>=2
+    assert 'Hold until the radio returns' in page.inner_text('#chat')
+    # Cancelling a different draft must prevent its next retry.
+    interrupted=True
+    page.fill('#letter','Cancelled text')
+    page.click('#sendNow')
+    page.click('[data-cancel]')
+    count=len(attempts)
+    interrupted=False
+    page.click('#scan')
+    page.wait_for_function("!document.querySelector('#scan').disabled")
+    assert count==len(attempts) and not page.is_visible('#drafts')
     page.select_option('#batch','auto')
     page.click('[data-row="00000001"]')
     page.fill('#alias',' sara ')
@@ -105,7 +135,7 @@ with sync_playwright() as pl:
     page.click('#sendNow')
     assert 'Hello' in page.inner_text('#chat')
     assert not errors,errors
-    print("PASS: desktop add/rename, scan, six phones, transport changes, relay, inbox, duplicate name, mobile and offline simulator")
+    print("PASS: desktop add/rename, scan, six phones, transport changes, relay, automatic retry, cancel, inbox, duplicate name, mobile and offline simulator")
     browser.close()
 server.shutdown()
 server.server_close()

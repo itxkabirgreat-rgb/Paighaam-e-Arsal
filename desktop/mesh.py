@@ -214,7 +214,7 @@ def routes(edges,nodes,dest,mode='auto',smart=True,prefs=None):
             if relay and u=='A' and v!=relay:continue
             if mode in ('wifi','ble') and e['type']!=mode:continue
             heapq.heappush(queue,(score+e['cost']+extra,hops+1,path+(v,),kinds+(e['type'],),penalty+extra))
-    result.sort(key=lambda p:(p['cost'],len(p['route']),p['route'],p['kinds'][0]!='wifi'))
+    result.sort(key=lambda p:(p['cost'],len(p['route']),p['route'],p['kinds'].count('ble')))
     return result
 
 def breadth(edges,nodes):

@@ -3,11 +3,13 @@
 // of that device. Match desktop.mesh.routes, including ties and battery cost.
 function fieldPaths(graph,target,mode='auto',smart=true,prefs={},limit=6){
   const via=mode.startsWith('via:')?mode.slice(4):null;
-  const compare=(a,b)=>a.cost-b.cost || a.route.length-b.route.length ||
-    a.route.join('.').localeCompare(b.route.join('.')) || Number(a.kinds[0]!=='wifi')-Number(b.kinds[0]!=='wifi');
+  // Internet is a fallback transport. A local route is always tried first in Automatic.
+  const compare=(a,b)=>Number(a.kinds[0]==='net')-Number(b.kinds[0]==='net') || a.cost-b.cost || a.route.length-b.route.length ||
+    a.route.join('.').localeCompare(b.route.join('.')) || a.kinds.filter(t=>t==='ble').length-b.kinds.filter(t=>t==='ble').length;
   const queue=[{route:['A'],kinds:[],cost:0,penalty:0}],paths=[],visits=new Map();
   const outgoing={};
   for(const e of graph.edges){
+    if(e.type==='net'&&(e.a!=='A'||e.b!==target||!['net','auto'].includes(mode)))continue;
     if(!e.on||!graph.nodes[e.b]?.online||!['auto',e.type].includes(prefs[e.b]||'auto'))continue;
     (outgoing[e.a]??=[]).push(e);
   }
@@ -47,12 +49,11 @@ function fieldPaths(graph,target,mode='auto',smart=true,prefs={},limit=6){
     const b=graph.nodes[u]?.battery,extra=smart&&b!=null?(b<15?9:b<30?4:0):0;
     for(const e of outgoing[u]||[]){
       if(route.includes(e.b)||(via&&u==='A'&&e.b!==via))continue;
-      if(['wifi','ble'].includes(mode)&&mode!==e.type)continue;
+      if(['wifi','ble','net'].includes(mode)&&mode!==e.type)continue;
       push({route:route.concat(e.b),kinds:kinds.concat(e.type),cost:cost+e.cost+extra,penalty:penalty+extra});
     }
   }
-  return paths.sort((a,b)=>a.cost-b.cost||a.route.length-b.route.length||
-    a.route.join('.').localeCompare(b.route.join('.'))||Number(a.kinds[0]!=='wifi')-Number(b.kinds[0]!=='wifi'));
+  return paths.sort(compare);
 }
 if(typeof module!=='undefined')module.exports=fieldPaths;
 if(typeof document!=='undefined')startMap();
@@ -60,9 +61,9 @@ if(typeof document!=='undefined')startMap();
 async function startMap(){
   const desktop=Boolean(await bridge());
   let real=desktop,busy=false,data,timer,auto=false,last=null,receipts=[],note='',lastText='';
-  let showAll=false,preview={};
+  let showAll=false,preview={},mail=null,draftText={};
   let laptop='My laptop',prefs={},aliases={},acks={},messages=[],demoTarget='',selection='';
-  const radio=k=>({auto:'Automatic',ble:'Bluetooth',wifi:'Wi-Fi'})[k];
+  const radio=k=>({net:'Internet',auto:'Automatic',ble:'Bluetooth',wifi:'Wi-Fi'})[k];
   const options=items=>items.map(([id,label])=>'<option value="'+esc(id)+'">'+esc(label)+'</option>').join('');
   const modes=()=>options([['auto','Automatic'],['ble','Bluetooth only'],['wifi','Wi-Fi only']]);
   const ids=()=>Object.keys(data.nodes);
@@ -79,7 +80,7 @@ async function startMap(){
   }
   function addLog(text){data.log.unshift({time:Date.now(),text});data.log.length=Math.min(data.log.length,80)}
   function clearRoom(){
-    preview={};showAll=false;prefs={};aliases={};acks={};messages=[];last=null;receipts=[];note='';lastText='';selection='';
+    mail=null;draftText={};preview={};showAll=false;prefs={};aliases={};acks={};messages=[];last=null;receipts=[];note='';lastText='';selection='';
     data=blank();
   }
   function addDemo(name,from,kind,cost){
@@ -95,7 +96,7 @@ async function startMap(){
     data.edges.push({a:'A',b:demoTarget,type:'ble',cost:7,on:false},{a:'A',b:demoTarget,type:'wifi',cost:1,on:false});
   }
   function setup(){
-    modal('Connect devices','<ol class="instructions"><li>Run Start-Paighaam.bat on Windows. Choose My phones and name your laptop.</li><li>Choose Add device. On each phone open Paighaam Mesh, give it a unique name, enter the shared code and tap Join room. Keep the room active. The code works the same whichever device generated it.</li><li>Click Scan. Select the receiver and a route. Auto-refresh collects phone replies.</li><li>Choose Bluetooth on the relay and receiver for a two-hop Bluetooth demonstration. Wi-Fi only needs a shared private network.</li></ol>');
+    modal('Connect devices','<ol class="instructions"><li>Run Start-Paighaam.bat on Windows. Choose My phones and name your laptop.</li><li>Choose Add device. On each phone open Paighaam Mesh, give it a unique name, enter the shared code and tap Join room. Keep the room active. The code works the same whichever device generated it.</li><li>Click Scan. Select the receiver and a route. Auto-refresh collects phone replies.</li><li>For different networks, enable Internet relay on each device and use one shared 32-character room key. Choose Automatic. If a connection drops, keep the room active so Saved drafts can retry.</li></ol>');
   }
   function addDevice(){
     if(real){
@@ -103,7 +104,7 @@ async function startMap(){
       if(!/^\d{8}$/.test(code.value)){
         clearRoom();code.value=String(10000000+crypto.getRandomValues(new Uint32Array(1))[0]%90000000);render();
       }
-      modal('Add a phone','<p>Open Paighaam Mesh on another phone. Give it a unique name and use this room code.</p><h2 class="joinCode">'+code.value+'</h2><p>Choose Automatic, Bluetooth or Wi-Fi, then tap <b>Join room</b>. The room can stay active in the background. An existing phone updates its entry when scanned again.</p><button id="joinScan" class="primary">Scan for devices</button>');
+      modal('Add a phone','<p>Open Paighaam Mesh on another phone. Give it a unique name and use this room code.</p><h2 class="joinCode">'+code.value+'</h2><p>Choose Automatic, Bluetooth or Wi-Fi, then tap <b>Join room</b>. For different networks, also enable Internet relay and enter the same key before joining. Keep the room active.</p><button id="joinScan" class="primary">Scan for devices</button>');
       $('#joinScan').onclick=()=>{popup.close();dispatch('scan')};
       return;
     }
@@ -154,6 +155,7 @@ async function startMap(){
         <button id="scan" class="primary">${icon('radio')} Scan</button>
         <label class="check"><input id="autoScan" type="checkbox" checked> Auto-refresh</label>`:''}
       </div><section id="problems" role="status" hidden></section>
+      ${real?'<section class="card internet"><label class="check"><input id="online" type="checkbox"> Internet relay</label><span id="netState">Different networks · requires a shared room key</span><details id="keys"><summary>Room key</summary><label>Same private key on every device<input type="password" maxlength="32" id="key" autocomplete="off" placeholder="32 hexadecimal digits"></label><div class="line"><button class="textBtn" id="gen">Generate</button><button class="textBtn" id="show">Show</button><button class="textBtn" id="copyKey">Copy key</button></div><p>Generate once and share privately. To restore protected drafts use the same code and key. Local rooms can leave this blank.</p></details></section>':''}
       <div id="scanHint" role="status" hidden></div><div class="fieldLayout"><section class="mapCard">
         <div class="world fieldSky"><canvas class="night"></canvas><div id="circuit"></div><span id="fieldBadge"></span><button class="btn" id="linkView" hidden>Show all links</button><div class="keyLinks">${icon('bt')} Bluetooth ${icon('wifi')} Wi-Fi</div></div>
         <div class="between mapHeader"><div><small id="routeLabel">Selected route</small><h2 id="chosen"></h2></div><button class="textBtn" id="compare">Compare paths ${icon('arrow')}</button></div>
@@ -164,19 +166,22 @@ async function startMap(){
         <label class="mt">Route<select id="choice"></select></label>
         <label class="check mt"><input id="savePower" type="checkbox" checked> Protect low batteries</label>
         <label class="mt">Message<textarea id="letter" rows="2" maxlength="240" placeholder="Write a message…"></textarea></label>
-        ${real?'<details><summary>Optional text encryption</summary><label>Shared key on destination<input type="password" maxlength="32" id="key" autocomplete="off" placeholder="32 hex digits"></label><div class="line"><button class="textBtn" id="gen">Generate</button><button class="textBtn" id="show">Show</button></div><p>Leave blank for plain sample text. Set the same private key on every receiving phone before starting its mesh.</p></details>':''}
         <div class="line mt"><button class="primary" id="sendNow">${icon('send')} Send</button><button class="btn negative" id="sos">${icon('bolt')} SOS drill</button></div>
         <p id="dispatchStatus" aria-live="polite"></p><div id="packetDetail" aria-live="polite"></div><div id="receipts"></div>
       </section></div>
       ${real?'':`<div class="card demoControls mt"><div class="between"><h2>${icon('sliders')} Try a change</h2><button class="textBtn" id="reset">Reset demo</button></div><div class="line mt" id="toggles"></div><div class="line phoneControls" id="links"></div></div>`}
-      <section class="card mt"><div class="between"><h2>Messages</h2><button id="clearChat" class="textBtn">Clear</button></div><div id="chat" aria-live="polite"></div></section>
-      <div class="pair mt"><section class="card"><div class="between"><h2>${icon('pulse')} Device status</h2><select aria-label="Set transport for all devices" id="batch"><option value="">Set for all…</option>${modes()}</select></div><p class="help">Choose how each phone receives messages. Discovery checks both radios.</p><div id="phones"></div></section>
+      <section class="card mt" id="drafts" hidden></section>
+      <section class="card mt"><div class="between"><h2>Messages</h2><button id="clearChat" class="textBtn">Clear messages</button></div><div id="chat" aria-live="polite"></div></section>
+      <div class="pair mt"><section class="card"><div class="between"><h2>${icon('pulse')} Device status</h2><select aria-label="Set transport for all devices" id="batch"><option value="">Set for all…</option>${modes()}</select></div><p class="help">Choose a local link for each device. Leave it on Automatic to allow internet fallback.</p><div id="phones"></div></section>
         <section class="card"><div class="between"><h2>${icon('history')} Connection log</h2><button class="textBtn" id="saveLog">Save log</button></div><div id="checks"></div><div class="scrollList" id="changes"></div></section></div>`;
     $('#example').onclick=()=>{if(real&&!busy){real=false;layout()}};
     $('#devices').onclick=()=>{if(busy)return;if(!desktop)return setup();if(!real){real=true;layout()}};
     $('#compare').onclick=compare;
     $('#linkView').onclick=()=>{showAll=!showAll;draw()};
-    $('#clearChat').onclick=()=>{messages=[];receipts=[];lastText='';render()};
+    $('#clearChat').onclick=()=>{
+      if(mail)mail.update(doc=>{doc.seen=doc.seen.map(({id,source})=>({id,source}))});
+      messages=[];receipts=[];lastText='';render();
+    };
     $('#laptop').textContent=laptop;
     $('#laptop').onclick=()=>inspect('A');
     $('#addDevice').onclick=addDevice;
@@ -190,25 +195,36 @@ async function startMap(){
     $('#sendNow').onclick=()=>dispatch('send');
     $('#sos').onclick=()=>{
       const count=Object.keys(data.nodes).filter(n=>getPaths(n,'auto').length).length;
-      modal('Send an SOS drill?',`<p>Send the current message as an SOS to ${real?'all reachable phones in this room':'every reachable simulated phone'} using automatic routing. The last map shows ${count} reachable. This does not contact emergency services.</p><button class="primary" id="yesSOS">Send SOS drill</button>`);
+      modal('Send an SOS drill?',`<p>Send the current message as an SOS to ${real?'locally reachable phones (Bluetooth or Wi-Fi only)':'every reachable simulated phone'} using automatic routing. The last map shows ${count} reachable. This does not contact emergency services.</p><button class="primary" id="yesSOS">Send SOS drill</button>`);
       $('#yesSOS').onclick=()=>{popup.close();dispatch('sos')};
     };
     $('#saveLog').onclick=()=>download('Paighaam-connection-log.json',JSON.stringify({source:real?'phones':'simulation',events:data.log},null,2),'application/json');
     if(real){
-      $('#gen').onclick=()=>{$('#key').value=randomHex(16);toast('Copy the key privately to receiving phones.')};
+      $('#key').oninput=()=>{clearRoom();auto=false;clearTimeout(timer);render()};
+      $('#online').onchange=()=>{
+        if($('#online').checked)$('#keys').open=true;
+        $('#netState').textContent=$('#online').checked?'Enter the shared key and scan':'Relay off · local delivery only';
+        clearRoom();auto=false;clearTimeout(timer);render();
+      };
+      $('#copyKey').onclick=async()=>{
+        if(!/^[0-9a-f]{32}$/i.test($('#key').value))return toast('Generate or enter a valid key first.');
+        try{await navigator.clipboard.writeText($('#key').value);toast('Copied. Share only with trusted devices.')}
+        catch{toast('Press Show to copy the key manually.')}
+      };
+      $('#gen').onclick=()=>{$('#key').value=randomHex(16);$('#key').oninput();toast('Copy the key privately to receiving phones.')};
       $('#show').onclick=()=>{const el=$('#key');el.type=el.type==='password'?'text':'password';$('#show').textContent=el.type==='text'?'Hide':'Show'};
       $('#scan').onclick=()=>dispatch('scan');
       $('#autoScan').onchange=()=>{auto=$('#autoScan').checked;clearTimeout(timer);if(auto)dispatch('scan')};
-      $('#pin').oninput=()=>{clearRoom();$('#hint').value='';$('#letter').value='';$('#key').value='';auto=false;clearTimeout(timer);render()};
+      $('#pin').oninput=()=>{clearRoom();$('#hint').value='';$('#letter').value='';auto=false;clearTimeout(timer);render()};
     }else $('#reset').onclick=layout;
     if(!real)selection=demoTarget;
     render();
   }
   function compare(){
     const routes=getPaths($('#dest').value,'auto');
-    modal('Compare paths','<p>Lowest score wins. Ties favor fewer hops. Each phone’s transport preference is applied first.</p>'+
+    modal('Compare paths','<p>Automatic tries the lowest-cost local route first. Ties favor fewer hops. Internet is a fallback when enabled.</p>'+
       (routes.map(p=>'<div class="item"><div><b>'+esc(pretty(p.route))+'</b><br><small>'+p.kinds.map(radio).join(' → ')+'</small></div><span>'+(p.cost-p.penalty)+' + '+p.penalty+' = <b>'+p.cost+'</b></span></div>').join('')||'<p>No complete route. Check each phone’s transport.</p>')+
-      '<p>Wi-Fi costs 1. Bluetooth costs 1–9 based on signal. Low batteries add 4 or 9 points for a relay. Simulations use the weights you enter.</p>');
+      '<p>Wi-Fi costs 1. Bluetooth costs 1–9 based on signal. Low batteries add 4 or 9 points for a relay. The Internet score of 25 marks a fallback. Simulations use the weights you enter.</p>');
   }
   function demoControls(){
     const ble=data.edges[2],wifi=data.edges[3],relay=data.nodes[data.edges[0].b];
@@ -254,14 +270,15 @@ async function startMap(){
       if(dense&&!showAll&&!e.active&&!focused.has([e.a,e.b,e.type].join(':')))continue;
       shown.add(key);
       const [x,y]=pos[e.a],[xx,yy]=pos[e.b],mid=(x+xx)/2;
+      const net=e.type==='net';
       const duplex=(!dense||showAll)&&links.some(l=>l.type!==e.type&&l.a===e.a&&l.b===e.b&& (real||l.on));
       const separation=duplex?(e.type==='wifi'?1:-1):0;
-      const cx=mid+(y===yy?0:separation*58),cy=(y+yy)/2-(y===yy?80+separation*45:0);
+      const cx=mid+(net?(xx>x?1:-1)*95:y===yy?0:separation*58),cy=(y+yy)/2-(net?100:y===yy?80+separation*45:0);
       const d='M'+x+','+y+' Q'+cx+','+cy+' '+xx+','+yy;
       wires+='<path d="'+d+'" class="'+(e.active?'flow':e.good?'standby':'broken')+'"/>';
       if(e.active&&!state.lite)wires+='<path d="'+d+'" class="moving"/><circle r="4" fill="#fff"><animateMotion dur="2.4s" path="'+d+'" repeatCount="indefinite"/></circle>';
       if(peers.length<=4||e.active){
-        badges+='<button class="score '+(e.active?'ok':e.good?'dim':'negative')+'" data-line="'+data.edges.findIndex(l=>l.a===e.a&&l.b===e.b&&l.type===e.type)+'" style="left:'+((cx+mid)/2)+'px;top:'+((y+yy)/4+cy/2+12)+'px">'+icon(e.type==='wifi'?'wifi':'bt')+(e.good?e.cost:'×')+'</button>';
+        badges+='<button class="score '+(e.active?'ok':e.good?'dim':'negative')+'" data-line="'+data.edges.findIndex(l=>l.a===e.a&&l.b===e.b&&l.type===e.type)+'" style="left:'+((cx+mid)/2)+'px;top:'+((y+yy)/4+cy/2+12)+'px">'+icon(e.type==='net'?'radio':e.type==='wifi'?'wifi':'bt')+(e.good?e.cost:'×')+'</button>';
       }
     }
     for(const n of ['A',...peers]){
@@ -293,6 +310,7 @@ async function startMap(){
     const n=dest.value;
     if(n)selection=n;
     const items=[['auto','Automatic'],['direct','Direct only'],['ble','Bluetooth only'],['wifi','Wi-Fi only']];
+    if(real&&$('#online').checked)items.push(['net','Internet only']);
     for(const id of peers){
       if(id===n)continue;
       const value='via:'+id,allowed=getPaths(n,value,1).length>0;
@@ -303,9 +321,10 @@ async function startMap(){
     preview=Object.fromEntries(peers.map(id=>[id,getPaths(id,'auto',1)[0]]));
     const reachable=peers.filter(id=>preview[id]),count=reachable.length;
     const links=data.edges.filter(e=>e.on&&data.nodes[e.b]?.online&&(e.a==='A'||data.nodes[e.a]?.online));
+    $('.keyLinks').innerHTML=icon('bt')+' Bluetooth '+icon('wifi')+' Wi-Fi'+(real&&$('#online').checked?' '+icon('radio')+' Internet':'');
     $('#fieldBadge').textContent=real?(busy?'Checking…':data.scanned?'Live map':'Waiting'):'Simulation';
     const linkCount=new Set(links.map(e=>[e.a,e.b].sort().join(':')+e.type)).size;
-    $('#topologyCount').textContent=count+' of '+peers.length+' phones reachable with your choices · '+linkCount+' active or reported links';
+    $('#topologyCount').textContent=count+' of '+peers.length+' devices reachable with your choices · '+linkCount+' active or reported links';
     $('#connection').textContent=real?(busy?'Contacting devices…':data.scanned?'Last scan · '+timeOf(data.scanned):'Ready to add phones'):'Practice network';
     const hint=$('#scanHint');
     hint.hidden=!real;
@@ -349,8 +368,11 @@ async function startMap(){
     if(!real)demoControls();
     draw();
     for(const el of all('#addDevice,#laptop,#batch,[data-pref],[data-phone],[data-row],#scan,#pin,#hint,#key,#gen,#dest,#choice,#savePower,#example,#devices,#compare,#sos,#sendNow'))el.disabled=busy;
-    $('#sendNow').disabled=busy||!p;
-    $('#sos').disabled=busy||!count;
+    for(const el of all('#online,#copyKey,#clearChat'))el.disabled=busy;
+    outbox();
+    $('#sendNow').disabled=busy||(!real&&!p)||!n;
+    $('#sendNow').textContent=real&&!p?'Save draft & retry':'Send';
+    $('#sos').disabled=busy||!count||(real&&!data.edges.some(e=>e.a==='A'&&e.type!=='net'&&e.on));
   }
   function sent(results,text){
     receipts=results.map(r=>({...r,display:r.ok?pretty(r.route):''}));
@@ -366,27 +388,136 @@ async function startMap(){
     if(count&&count===results.length)last=null;
     note=results.length?count+' of '+results.length+(real?' confirmed.':' simulated.'):'No reachable phone.';
   }
-  async function collect(incoming,key){
-    const fresh={};
-    for(const m of incoming||[]){
-      if(acks[m.source]===m.id)continue;
-      try{
-        let body=m.text;
-        if(body.startsWith('pae1.')){
-          if(!/^[0-9a-f]{32}$/i.test(key))throw Error();
-          const raw=Uint8Array.from(atob(body.slice(5)),c=>c.charCodeAt(0));
-          const aes=await crypto.subtle.importKey('raw',Uint8Array.from(key.match(/../g),h=>parseInt(h,16)),'AES-GCM',false,['decrypt']);
-          body=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12),additionalData:new TextEncoder().encode(m.id)},aes,raw.slice(12)));
-        }else if(key)throw Error();
-        acks[m.source]=m.id;
-        fresh[m.source]=m.id;
-        toast('Message received from '+label(m.source));
-        messages.unshift({by:label(m.source),text:body,detail:pretty(m.route)+' · Received',time:Date.now(),inbound:true});
-        messages.length=Math.min(60,messages.length);
-        record('live','ok','Received from '+label(m.source)+' · '+m.id.slice(-6),null,m.route.map(label));
-      }catch{data.issues.push('Check the shared key for '+label(m.source)+' and scan again to collect its reply.')}
+  async function openMail(pin,key){
+    if(mail)return;
+    mail=await DeskMail.open(pin,key);
+    const saved=mail.saved;
+    for(const d of saved.out)draftText[d.id]=await mail.openText(d.wire,d.id);
+    for(const m of saved.seen.slice(-35)){
+      if(m.text==null)continue;
+      messages.unshift({by:m.by,text:await mail.openText(m.text,m.id),detail:m.detail,time:m.time,inbound:true});
     }
-    return fresh;
+  }
+  async function receive(m){
+    const by=m.by||label(m.source);
+    const detail=m.online?by+' → '+laptop+' · Internet · Received':pretty(m.route)+' · Received';
+    try{
+      const text=await mail.openText(m.text,m.id),time=Date.now();
+      if(mail.remember({...m,by,detail,time})){
+        messages.unshift({by,text,detail,time,inbound:true});
+        messages.length=Math.min(60,messages.length);
+        toast('Message received from '+by);
+        record('live','ok','Received from '+by+' · '+m.id.slice(-6),null,[by,laptop]);
+      }
+      return true;
+    }catch{data.issues.push('Check storage and the shared key for '+by+'.');return false}
+  }
+  async function local(msg){
+    const result=await postAPI('mesh',msg);
+    data=result;
+    for(const n of ids())if(aliases[n]&&invalid(aliases[n],n))delete aliases[n];
+    const fresh={};
+    for(const m of data.incoming||[]){
+      if(acks[m.source]!==m.id&&await receive(m))acks[m.source]=fresh[m.source]=m.id;
+    }
+    if(Object.keys(fresh).length){
+      try{
+        const ack=await postAPI('mesh',{action:'ack',pin:msg.pin,laptop,acks:fresh});
+        if(ack.confirmed.length!==Object.keys(fresh).length)throw Error();
+      }catch{data.issues.push('Message received. The next scan will retry the receipt.')}
+    }
+    return result.results;
+  }
+  function showContacts(peers){
+    const doc=mail.update(doc=>{
+      for(const n of ids())if(data.nodes[n].online)doc.contacts[n]=data.nodes[n].name;
+      for(const [id,name] of Object.entries(peers))doc.contacts[id]=name;
+      for(const d of doc.out)doc.contacts[d.dest]??=d.name;
+      return doc;
+    });
+    if(Object.keys(peers).length){
+      data.issues=data.issues.filter(s=>!s.startsWith('No phones responded.'));
+      if(!data.issues.length&&note==='Check connection details below.')note='Scan complete.';
+    }
+    for(const [id,name] of Object.entries(doc.contacts)){
+      if(!/^[a-f0-9]{8}$/.test(id))continue;
+      data.nodes[id]??={id,name,online:false,reason:'Last known device. Drafts retry when a route returns.'};
+    }
+    const localTargets=new Set(data.edges.filter(e=>e.on&&e.type!=='net').map(e=>e.b));
+    for(const edge of data.edges){
+      if(edge.type==='net'&&!peers[edge.b]&&!localTargets.has(edge.b))
+        Object.assign(data.nodes[edge.b],{online:false,reason:'Internet presence expired. Waiting for a new report.'});
+    }
+    data.edges=data.edges.filter(e=>e.type!=='net');
+    for(const [id,name] of Object.entries(peers)){
+      const node=data.nodes[id];
+      if(!node||node.paused||node.conflict)continue;
+      if(norm(name)===norm(laptop)||Object.entries(peers).some(([other,n])=>other!==id&&norm(name)===norm(n))){
+        data.issues.push('Duplicate name · '+name+'. Rename one device. Check the ID before sending.');
+        if(!node.online)node.name=name+' · '+id.slice(-4);
+      }
+      if(!node.online)Object.assign(node,{online:true,reason:'Internet relay · waiting for a delivery receipt.'});
+      data.edges.push({a:'A',b:id,type:'net',on:true,verified:false,cost:25,reason:'Internet presence only. Direct and nearby routes are tried first.'});
+    }
+  }
+  function outbox(){
+    const panel=$('#drafts');
+    if(!panel)return;
+    const pending=mail?.saved.out||[];
+    panel.hidden=!pending.length;
+    panel.innerHTML='<div class="between"><h2>Saved drafts</h2><span class="warn">'+pending.length+' pending</span></div>'+
+      '<p class="help">Retries keep the original recipient and route. Keep this tab open with Auto-refresh on, or press Scan. Stopping retries cannot recall messages in transit.</p>'+
+      pending.map(d=>'<article class="queued"><div><b>'+esc(d.name)+'</b> · '+esc(d.via)+' · '+timeOf(d.created)+'<p>'+esc(draftText[d.id]||'Saved message')+'</p></div><button class="btn" data-cancel="'+esc(d.id)+'">Stop retries</button></article>').join('');
+    for(const el of all('[data-cancel]')){
+      el.disabled=busy;
+      el.onclick=()=>{
+        const item=pending.find(d=>d.id===el.dataset.cancel);
+        if(item){mail.finish(item.id,item.dest);delete draftText[item.id];note='Stopped retries for '+item.name;render()}
+      };
+    }
+  }
+  async function drain(base,online){
+    const due=[],first=new Set();
+    const saved=mail.read().out;
+    const localGraph=()=>({...data,edges:data.edges.filter(e=>e.type!=='net')});
+    for(const d of saved){
+      if(first.has(d.dest))continue;
+      first.add(d.dest);
+      const via=d.mode;
+      const allowNet=online && ['auto','net'].includes(via) && (d.prefs[d.dest]||'auto')==='auto';
+      if(via!=='net' && fieldPaths(localGraph(),d.dest,via,d.smart,d.prefs,1).length){
+        try{
+          const results=await local({...base,action:'send',id:d.id,dest:d.dest,mode:via,
+            text:d.wire,prefs:d.prefs,smart:d.smart});
+          if(results[0]?.ok){
+            if(mail.finish(d.id,d.dest))sent(results,draftText[d.id]||await mail.openText(d.wire,d.id));
+            delete draftText[d.id];continue;
+          }
+        }catch(e){data.issues.push(e.message)}
+      }
+      if(allowNet)due.push(d);
+    }
+    let peers={};
+    if(online){
+      try{
+        const delivered=async d=>{
+          const text=draftText[d.id]||await mail.openText(d.wire,d.id);
+          data.nodes[d.dest]??={name:d.name,id:d.dest,online:false,reason:'Delivery confirmed.'};
+          sent([{target:d.dest,id:d.id,ok:true,route:['A',d.dest],kinds:['net']}],text);
+          delete draftText[d.id];
+        };
+        const sync=q=>mail.sync(laptop,q,payload=>postAPI('relay',payload),receive,delivered);
+        const rotate=due.length?Math.floor(Date.now()/6000)%due.length:0;
+        peers=await sync(due.slice(rotate).concat(due.slice(0,rotate)));
+        if(mail.acks.size)peers=await sync([]);
+        $('#netState').textContent='Internet relay available · '+Object.keys(peers).length+' other devices';
+      }catch(e){
+        $('#netState').textContent='Relay unavailable · retrying on Scan';
+        data.issues.push(e.message);
+      }
+    }
+    showContacts(peers);
+    if(mail.saved.out.length)note='Saved in Drafts · waiting for a destination receipt.';
   }
   async function dispatch(action){
     if(busy)return;
@@ -403,36 +534,45 @@ async function startMap(){
     }
     clearTimeout(timer);
     const pin=$('#pin').value,ip=$('#hint').value.trim(),key=$('#key').value.trim();
+    const online=$('#online').checked;
     if(!/^[0-9]{8}$/.test(pin)){auto=false;$('#autoScan').checked=false;return toast('Enter all eight room digits.')}
-    if(action==='scan')auto=$('#autoScan').checked;
-    const msg={action,pin,ip,laptop,acks,prefs,mode:$('#choice').value,dest:$('#dest').value,smart:$('#savePower').checked};
-    busy=true;note=action==='scan'?'Scanning nearby phones…':'Waiting for a receipt…';
+    if((online||key)&&!/^[0-9a-f]{32}$/i.test(key)){
+      $('#keys').open=true;$('#key').focus();return toast('Enter or generate the same 32-character key on each device.');
+    }
+    auto=$('#autoScan').checked;
+    const mode=$('#choice').value, dest=$('#dest').value;
+    const msg={action,pin,ip,laptop,acks,prefs,mode:mode==='net'?'auto':mode,dest,smart:$('#savePower').checked};
+    busy=true;note=action==='scan'?'Scanning nearby devices…':'Waiting for a receipt…';
     if(action!=='scan')receipts=[];
     render();
     try{
+      await openMail(pin,key);
       if(action!=='scan'){
-        if(key&&!/^[0-9a-fA-F]{32}$/.test(key))throw Error('The optional key needs 32 hex digits.');
         if(new TextEncoder().encode(body).length>(key?146:240))throw Error('Shorten your message. The byte limit includes the SOS label.');
         if(!key&&body.startsWith('pae1.'))throw Error('This prefix is reserved for encrypted text.');
-        const match=JSON.stringify([action,pin,action==='sos'?'*':msg.dest,body,key]);
-        msg.id=last?.match===match?last.id:randomHex(8);
+        msg.id=randomHex(8);
         msg.text=key?await protect(body,msg.id,key):body;
-        last={id:msg.id,match};
       }
-      data=await postAPI('mesh',msg);
-      for(const n of ids())if(aliases[n]&&invalid(aliases[n],n))delete aliases[n];
-      const fresh=await collect(data.incoming,key);
-      if(Object.keys(fresh).length){
+      if(action==='send'){
+        if(!dest)throw Error('Choose a recipient first.');
+        mail.save({id:msg.id,dest,name:label(dest),mode,via:$('#choice').selectedOptions[0].textContent,
+          wire:msg.text,created:Date.now(),prefs:{...prefs},smart:msg.smart});
+        draftText[msg.id]=body;
+        if(text===$('#letter').value.trim())$('#letter').value='';
+        outbox();
+      }else if(action==='sos'){
+        sent(await local(msg),body);
+      }else{
         try{
-          const ack=await postAPI('mesh',{action:'ack',pin,laptop,acks:fresh});
-          if(ack.confirmed.length!==Object.keys(fresh).length)data.issues.push('Message received. A receipt will be retried on Scan.');
-        }catch{data.issues.push('Message received. Scan again to confirm it to the phone.')}
+          await local(msg);note=data.issues.length?'Check connection details below.':'Scan complete.';
+        }catch(e){
+          if(/already in progress/i.test(e.message))throw e;
+          data=blank();data.issues.push(e.message);note=e.message;
+        }
       }
-      if(action==='scan')note=data.issues.length?'Check connection details below.':'Scan complete.';
-      else sent(data.results,body);
+      await drain(msg,online);
     }catch(e){
       note=e.message;addLog('Request failed · '+e.message);
-      if(action==='scan' && !/already in progress/i.test(e.message)){data.edges=[];for(const o of Object.values(data.nodes)){o.online=false;o.reason='Status unavailable. '+e.message}}
     }finally{
       busy=false;render();
       if(auto&&!document.hidden)timer=setTimeout(()=>dispatch('scan'),6500);

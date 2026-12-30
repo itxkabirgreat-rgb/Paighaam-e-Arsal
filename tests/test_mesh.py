@@ -82,6 +82,21 @@ class TestRouting(unittest.TestCase):
         self.assertIsNone(mesh.lan_candidate('98765432',query,raw,ip))
 
     @unittest.skipUnless(shutil.which('node'),'Node required for browser comparison')
+    def test_preview_internet_is_a_fallback_only(self):
+        graph=dict(nodes={n:dict(online=True,battery=5) for n in 'BCD'},
+                   edges=[edge('A','B',9),edge('B','C',9),edge('C','D',9),
+                          edge('A','D',25,'net'),edge('A','C',25,'net')])
+        script="const f=require('./web/field.js'),g=JSON.parse(process.argv[1]);console.log(JSON.stringify(['auto','net','via:C','direct'].map(m=>f(g,'D',m))))"
+        result=subprocess.check_output(['node','-e',script,json.dumps(graph)],cwd=Path(__file__).resolve().parents[1])
+        auto,online,via,direct=json.loads(result)
+        self.assertEqual([p['kinds'] for p in auto],[['ble','ble','ble'],['net']])
+        self.assertEqual(online,[auto[-1]])
+        self.assertFalse(via or direct)
+        # With equal costs and the same relays, prefer local Wi-Fi on the second hop too.
+        edges=[edge('A','B',1,'wifi'),edge('B','C',1,'ble'),edge('B','C',1,'wifi')]
+        self.assertEqual(mesh.routes(edges,graph['nodes'],'C')[0]['kinds'],['wifi','wifi'])
+
+    @unittest.skipUnless(shutil.which('node'),'Node required for browser comparison')
     def test_ui_matches_desktop(self):
         checks=[]
         expected=[]

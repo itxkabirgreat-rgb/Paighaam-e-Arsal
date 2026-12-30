@@ -33,7 +33,7 @@ const MeshArt=(()=>{
     <path d="M-12 -5Q0 -15 12 -5M-8 -1Q0 -8 8 -1M-4 3Q0 -.4 4 3"/><circle cy="7" r="1.8" fill="white" stroke="none"/></g>`;
   function signal(x,y,scale){
    if(transport==='wifi')return wifi(x,y,scale);
-   const marks={ble:'M-7 -6L6 5L0 10V-10L6 -5L-7 6',off:'M-6 -6L6 6M-6 6L6 -6',idle:'M-7 0H7'};
+   const marks={net:'M-10 0A10 10 0 1 0 10 0A10 10 0 1 0 -10 0M0 -10Q-8 0 0 10Q8 0 0 -10M-10 0H10',ble:'M-7 -6L6 5L0 10V-10L6 -5L-7 6',off:'M-6 -6L6 6M-6 6L6 -6',idle:'M-7 0H7'};
    return '<g transform="translate('+x+' '+y+') scale('+scale+')" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="'+marks[transport]+'"/></g>';
   }
   function display(w,h,phone=false){

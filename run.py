@@ -1,5 +1,7 @@
 """Local desktop bridge. Only the browser on this laptop may issue a send request."""
 import asyncio
+import urllib.request
+import os
 import errno
 import json
 import re
@@ -102,10 +104,26 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, content, TYPES[file.suffix])
 
     def do_POST(self):
-        if (self.path not in ("/api/send", "/api/graph", "/api/mesh") or self.headers.get("Host") != HOST
+        if (self.path not in ("/api/send", "/api/graph", "/api/mesh", "/api/relay") or self.headers.get("Host") != HOST
                 or self.headers.get("Origin") != ORIGIN or self.headers.get("X-Session") != TOKEN
                 or self.headers.get_content_type() != "application/json"):
             return self.reply(403, {"error": "Reopen the local Paighaam-e-Arsal page."})
+        if self.path=="/api/relay":
+            # The browser sends sealed envelopes only. The host is fixed by the launcher.
+            try:
+                n=int(self.headers.get("Content-Length",0))
+                if not 1<=n<=16384:return self.reply(400,{"error":"Invalid sync request"})
+                data=self.rfile.read(n)
+                endpoint=os.environ.get("PAIGHAAM_RELAY","https://paighaam-room-relay.raza-9275.chatgpt.site/v1/sync")
+                if not endpoint.startswith(("https://","http://127.0.0.1:")):raise ValueError()
+                if set(json.loads(data))!={"profile","me","send","room"}:raise ValueError()
+                request=urllib.request.Request(endpoint,data,{"Content-Type":"application/json"})
+                with urllib.request.urlopen(request,timeout=10) as response:
+                    result=json.loads(response.read(150000))
+                    if not isinstance(result,dict):raise ValueError()
+                return self.reply(200,result)
+            except (OSError,ValueError,TypeError):
+                return self.reply(503,{"error":"Internet relay unavailable. Saved drafts will retry."})
         if self.path == "/api/graph":
             try:
                 length = int(self.headers.get("Content-Length", "0"))

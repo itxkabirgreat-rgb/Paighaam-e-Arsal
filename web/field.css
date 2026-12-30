@@ -72,3 +72,16 @@
 #linkView[hidden]{display:none}
 #circuit .device .nameplate strong{white-space:nowrap}
 #scanHint{font-size:14px;line-height:1.55;color:var(--m);margin:0 4px 14px}
+
+.internet{display:flex;align-items:center;gap:12px 22px;flex-wrap:wrap;margin-bottom:14px;padding:14px 20px}
+#netState{font-size:14px;color:var(--m);flex:1;min-width:190px}
+#keys[open]{width:100%}
+#keys label{margin:12px 0}
+.queued{border-top:1px solid var(--line);padding:14px 0;display:flex;align-items:center;gap:16px;justify-content:space-between}
+.queued p{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--t)}
+.queued .btn{flex-shrink:0}
+#drafts[hidden]{display:none}
+
+.queued>div{min-width:0;overflow-wrap:anywhere}
+#keys .line{flex-wrap:wrap}
+@media(max-width:560px){.queued{align-items:flex-start;flex-direction:column}.internet{padding:12px}.internet #keys{min-width:0}}
