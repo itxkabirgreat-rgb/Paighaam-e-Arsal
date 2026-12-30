@@ -12,8 +12,13 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <application android:label="Paighaam Mesh" android:allowBackup="false"
         android:icon="@drawable/mark" android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name="edu.paighaam.VoiceActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <service android:name="edu.paighaam.RoomService" android:exported="false"
             android:foregroundServiceType="connectedDevice" />
         <activity android:name="edu.paighaam.MainActivity" android:exported="false" />

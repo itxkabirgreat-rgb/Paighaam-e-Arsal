@@ -382,6 +382,14 @@ class MeshActivity:Activity(){
     }
     private fun chatPanel(room:RoomService){
         val panel=slab()
+        put(panel,button("Voice calls   ·   "+if(room.onlineEnabled)"Internet" else "Local Wi-Fi"){
+            when{
+                room.router.paused || room.router.collision->pop("Resume this phone and resolve any name conflict first.")
+                room.mode==1 && !room.onlineEnabled->pop("Voice needs Wi-Fi or internet. Rejoin with Automatic.")
+                else->startActivity(Intent(this,VoiceActivity::class.java))
+            }
+        })
+        label(panel,"Open Voice calls on both devices to call or receive.",13)
         label(panel,"Send to",14,mint,true)
         target=put(panel,button("Choose recipient"){select(room)})
         route=put(panel,button("Automatic"){
