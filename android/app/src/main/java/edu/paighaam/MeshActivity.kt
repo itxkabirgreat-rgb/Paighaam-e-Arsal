@@ -172,6 +172,90 @@ class MeshActivity:Activity(){
         hero.alpha=0f;hero.animate().alpha(1f).setDuration(270).start()
         (body.parent as ScrollView).scrollTo(0,0)
     }
+    private lateinit var localOnly:CheckBox
+    private lateinit var asHotspot:CheckBox
+    private lateinit var mapView:LiveMap
+    private lateinit var mapList:TextView
+    private lateinit var chart:SignalPlot
+    private lateinit var highlighted:TextView
+    private lateinit var chartName:Button
+    private lateinit var trace:TextView
+    private lateinit var summary:TextView
+    private lateinit var selectedPoint:TextView
+    private var channel="wifi"
+    private var windowIndex=0
+    private fun mapPanel(room:RoomService){
+        val panel=slab()
+        label(panel,"Room map",18,ink,true)
+        val legend=put(panel,row())
+        for((title,tone) in listOf(" Wi-Fi  " to mint," Bluetooth  " to Color.rgb(103,181,255)," Internet" to Color.rgb(183,145,255))){
+            legend.addView(TextView(this).apply{text="●"+title;textSize=13f;setTextColor(tone)})
+        }
+        mapView=put(panel,LiveMap(this))
+        label(panel,"Tap a device to write to it. Lines show recent reports. Dashed links use the internet relay.",13)
+        mapList=label(slab(),"",14)
+        put(body,button("Refresh map",true){room.refresh()})
+    }
+    private fun updateMap(room:RoomService){
+        val data=room.map()
+        mapView.update(data){id->
+            if(room.options().any{it.id==id}){
+                selected=id;via="Automatic";tab=0;open(room)
+            }else pop("Waiting for a fresh path to this device")
+        }
+        val links=data.links.joinToString("\n\n"){edge->
+            data.labels.getValue(edge.a)+" → "+data.labels.getValue(edge.b)+"\n"+edge.kind+
+                (if(edge.weight>0)" · weight "+edge.weight else "")
+        }.ifEmpty{"No recent links. Join the room on a second device."}
+        val text=links+data.offline.entries.joinToString(""){(id,why)->"\n\n× "+data.labels[id]+" · "+why}
+        if(mapList.text.toString()!=text)mapList.text=text
+    }
+
+    private fun signalPanel(room:RoomService){
+        val box=slab()
+        label(box,"Signal history",18,ink,true)
+        chartName=put(box,button("Choose signal"){
+            val channels=room.monitor.channels()
+            AlertDialog.Builder(this).setTitle("Signal or connection")
+                .setItems(channels.map{it.title}.toTypedArray()){_,i->
+                    channel=channels[i].id;selectedPoint.text="Tap the line to inspect a reading";showSignals(room)
+                }.show()
+        })
+        highlighted=label(box,"Reading radios…",19,mint,true)
+        trace=label(box,"",14)
+        tabs(box,listOf("1 min","5 min","15 min"),windowIndex){
+            windowIndex=it;selectedPoint.text="Tap the line to inspect a reading";showSignals(room)
+        }
+        chart=put(box,SignalPlot(this)).apply{layoutParams.height=dp(204)}
+        selectedPoint=label(box,"Tap the line to inspect a reading",13,ink)
+        label(box,"Red means down. A gap means no reading. A less negative dBm value is stronger. Lower relay delay is better.",13)
+        val stats=slab()
+        label(stats,"All connections",16,ink,true)
+        summary=label(stats,"",14)
+        label(stats,"The hotspot option labels the Wi-Fi network you joined. A phone hosting a hotspot has no signal reading to itself. Mobile data shows the modem’s latest reading when available.",13)
+    }
+    private fun showSignals(room:RoomService){
+        val list=room.monitor.channels()
+        if(list.isEmpty())return
+        val current=list.find{it.id==channel}?:list.first()
+        val point=current.points.last()
+        chartName.text=current.title+"   ▾"
+        highlighted.text=point.value?.let{it.toString()+" "+current.unit}?:if(point.down)"Down" else "—"
+        highlighted.setTextColor(if(point.down)coral else mint)
+        val window=listOf(1,5,15)[windowIndex]
+        val subset=current.points.filter{it.time>=point.time-window*60000L}
+        val samples=subset.mapNotNull{it.value}
+        trace.text=point.state+"\n"+(if(samples.isEmpty())"Waiting for a measurement"
+            else "Min "+samples.minOrNull()+"  ·  Max "+samples.maxOrNull()+"  ·  "+samples.size+" samples")
+        chart.update(current,window){if(selectedPoint.text.toString()!=it)selectedPoint.text=it}
+        val text=list.joinToString("\n\n"){
+            val s=it.points.last()
+            it.title+"   "+(s.value?.let{n->n.toString()+" "+it.unit}?:"—")+"\n"+s.state
+        }
+        if(summary.text.toString()!=text)summary.text=text
+    }
+
+
     private fun setup(){
         visibleRoom=null;joining=0L;tab=0;selected="";draft="";via="Automatic"
         header("Join a room","One code for all your devices")
@@ -188,6 +272,13 @@ class MeshActivity:Activity(){
         label(form,"Use the same code on all devices. The device that makes it has no special role.",14)
         label(form,"Connection",15,ink,true)
         tabs(form,choices,mode){mode=it}
+        asHotspot=put(form,CheckBox(this).apply{
+            text="My Wi-Fi is a phone hotspot";textSize=15f;setTextColor(ink)
+        })
+        label(form,"Labels the connected Wi-Fi reading. This does not turn on a hotspot.",13)
+        localOnly=put(form,CheckBox(this).apply{
+            text="Offline test · block internet relay";textSize=15f;setTextColor(mint)
+        })
         online=put(form,CheckBox(this).apply{
             text="Internet relay · different networks";textSize=15f;setTextColor(ink)
         })
@@ -209,6 +300,10 @@ class MeshActivity:Activity(){
         online.setOnCheckedChangeListener{_,on->
             key.visibility=View.VISIBLE
             generate.visibility=if(on)View.VISIBLE else View.GONE
+        }
+        localOnly.setOnCheckedChangeListener{_,on->
+            if(on)online.isChecked=false
+            online.isEnabled=!on
         }
         join=put(body,button("Join room",true){startRoom()})
         label(body,"Leave room to stop listening. Saved drafts resume when you rejoin with the same code and key.",14)
@@ -235,7 +330,8 @@ class MeshActivity:Activity(){
         try {
             RoomService.errorMessage=""
             startForegroundService(Intent(this,RoomService::class.java).apply{
-                putExtra("internet",online.isChecked);putExtra("name",chosen);putExtra("me",me);putExtra("pin",pin);putExtra("key",secret)
+                putExtra("offline",localOnly.isChecked);putExtra("hotspot",asHotspot.isChecked)
+                putExtra("internet",online.isChecked && !localOnly.isChecked);putExtra("name",chosen);putExtra("me",me);putExtra("pin",pin);putExtra("key",secret)
                 putExtra("mode",if(missing.isNotEmpty())2 else mode)
             })
             joining=SystemClock.elapsedRealtime();join.isEnabled=false;join.text="Joining…"
@@ -248,7 +344,7 @@ class MeshActivity:Activity(){
     private fun open(room:RoomService){
         visibleRoom=room;joining=0;roomCode=room.pin
         header(room.name,"Finding nearby devices…")
-        tabs(body,listOf("Messages","Devices","Session log"),tab){i->
+        tabs(body,listOf("Chat","Devices","Map","Signals","Log"),tab){i->
             if(i!=tab){
                 if(tab==0)draft=compose.text.toString()
                 tab=i;open(room)
@@ -258,6 +354,8 @@ class MeshActivity:Activity(){
         when(tab){
             0->chatPanel(room)
             1->devicePanel(room)
+            2->mapPanel(room)
+            3->signalPanel(room)
             else->log=label(slab(),"",14,ink).apply{setTextIsSelectable(true)}
         }
         put(body,button("Leave room"){
@@ -273,11 +371,12 @@ class MeshActivity:Activity(){
     }
     private fun select(room:RoomService){
         val peers=room.options()
-        val options=listOf(room.router.laptop+" · local laptop scan")+peers.map{
-            it.name+" · "+it.links.joinToString(" / ")+" · "+it.id.takeLast(4)
+        if(peers.isEmpty()){room.refresh();pop("No devices yet. Join on the other device or press Scan on Windows.");return}
+        val options=peers.map{
+            it.name+" · "+it.links.joinToString(" / ")+(if(it.name.endsWith(it.id.takeLast(4)))"" else " · "+it.id.takeLast(4))
         }
         AlertDialog.Builder(this).setTitle("Send to").setItems(options.toTypedArray()){_,i->
-            selected=if(i==0)"A" else peers[i-1].id
+            selected=peers[i].id
             via="Automatic";showState(room)
         }.setNeutralButton("Refresh"){_,_->room.refresh();pop("Looking for nearby phones. Open the list again in a moment.")}.show()
     }
@@ -286,7 +385,7 @@ class MeshActivity:Activity(){
         label(panel,"Send to",14,mint,true)
         target=put(panel,button("Choose recipient"){select(room)})
         route=put(panel,button("Automatic"){
-            val radios=if(room.internetState=="Off")choices else choices+"Internet"
+            val radios=if(!room.onlineEnabled)choices else choices+"Internet"
             AlertDialog.Builder(this).setTitle("Send this message over").setItems(radios.toTypedArray()){_,i->
                 via=radios[i];showState(room)
             }.show()
@@ -327,11 +426,12 @@ class MeshActivity:Activity(){
         val router=room.router
         val age=(System.currentTimeMillis()-router.lastLaptop).coerceAtLeast(0)/1000
         val pc=when{
-            router.lastLaptop==0L->"No laptop scan yet"
+            router.lastLaptop==0L && peers.any{room.isDesktop(it.id)}->"Laptop reachable over internet"
+            router.lastLaptop==0L->"No local laptop scan yet"
             age>45->"Last laptop contact "+age+"s ago"
             else->router.laptop+" · "+router.viaLaptop+" · "+age+"s ago"
         }
-        detail.text=when{
+        detail.text=(if(room.offlineTest)"OFFLINE TEST · Relay blocked\n" else "")+when{
             router.collision->"Name already exists. Leave and rename this device."
             router.paused->"Paused · Resume in Devices"
             peers.any{it.name.equals(room.name,true)}->"Duplicate name nearby. Rename one phone."
@@ -340,22 +440,24 @@ class MeshActivity:Activity(){
         if(tab==1){
             network.text="Bluetooth   "+room.radioState+"\nWi-Fi   "+room.wifiState+"\nInternet   "+room.internetState+"\n"+pc
             pause.text=if(router.paused)"Resume this phone" else "Pause this phone"
-            if(roster!=peers.toString()){
-                roster=peers.toString();devices.removeAllViews()
+            val snapshot=room.options().map{it to room.deviceNote(it.id)}
+            if(roster!=snapshot.toString()){
+                roster=snapshot.toString();devices.removeAllViews()
                 if(peers.isEmpty())label(devices,"Looking for peers. Check the code, key and connection on both devices.")
-                for(d in peers)put(devices,button(d.name+" · "+d.id.takeLast(4)+"\n"+d.links.joinToString("  /  ")){
+                for((d,note) in snapshot)put(devices,button((if(d.links.any{it.startsWith("Offline")})"× " else "")+d.name+(if(d.name.endsWith(d.id.takeLast(4)))"" else " · "+d.id.takeLast(4))+"\n"+d.links.joinToString(" / ")+(if(note.isBlank())"" else "\n"+note)){
                     selected=d.id;via="Automatic";tab=0;open(room)
                 })
             }
             return
         }
-        if(tab==2){val entries=room.events();if(log.text.toString()!=entries)log.text=entries;return}
-        val laptop=selected=="A"
+        if(tab==2){updateMap(room);return}
+        if(tab==3){showSignals(room);return}
+        if(tab==4){val entries=room.events();if(log.text.toString()!=entries)log.text=entries;return}
+        val laptop=room.isDesktop(selected)
         val other=room.options().find{it.id==selected}
         target.text=when{
-            laptop->router.laptop+"   ▾"
             selected.isEmpty()->"Choose a phone or laptop   ▾"
-            else->(other?.name?:"Unavailable")+" · "+selected.takeLast(4)+"   ▾"
+            else->(other?.name?:"Unavailable")+(if(other?.name?.endsWith(selected.takeLast(4))==true)"" else " · "+selected.takeLast(4))+"   ▾"
         }
         route.visibility=if(other==null)View.GONE else View.VISIBLE
         route.text="Connection · $via   ▾"
@@ -363,18 +465,16 @@ class MeshActivity:Activity(){
         status.text=when{
             router.collision->"Choose a different name before sending."
             router.paused->"Drafts wait until you resume in Devices."
-            laptop && router.waiting()->"Queued. Enable Auto-refresh on the laptop to collect and confirm."
-            laptop->"The laptop collects messages on Scan or Auto-refresh."
             selected==""->"Choose a recipient. Phones can send directly, even without a laptop."
             other==null->"Recipient offline. Save a draft to retry later."
             !linkOk->"No matching route. A saved draft will retry automatically."
+            laptop && via!="Internet"->other.links.joinToString(" / ")+" · Keep Auto-refresh on for local pickup."
             else->other.links.joinToString(" / ")
         }
         send.isEnabled=!router.collision
         send.alpha=if(send.isEnabled)1f else .6f
         send.text=when{
             selected==""->"Choose recipient"
-            laptop->"Queue for laptop"
             !linkOk || router.paused->"Save draft & retry"
             else->"Send message"
         }
@@ -390,6 +490,15 @@ class MeshActivity:Activity(){
                     val item=put(drafts,col()).apply{background=shape(card);setPadding(dp(12),dp(6),dp(12),dp(12))}
                     label(item,d.name+" · "+d.via+" · "+d.mid.takeLast(6),13,mint,true)
                     label(item,room.draftText(d),16,ink)
+                    if(d.to=="A")put(item,button("Choose a laptop for this older draft"){
+                        val laptops=room.devices().filter{room.isDesktop(it.id)}
+                        if(laptops.isEmpty())pop("Scan with the updated desktop first.")
+                        else AlertDialog.Builder(this).setTitle("Send this draft to")
+                            .setItems(laptops.map{it.name+" · "+it.id.takeLast(4)}.toTypedArray()){_,index->
+                                runCatching{room.assignLaptop(d,laptops[index].id)}.onFailure{pop("Cannot reassign this draft")}
+                                showState(room)
+                            }.show()
+                    })
                     put(item,button("Stop retries"){
                         AlertDialog.Builder(this).setTitle("Remove this draft?")
                             .setMessage("Messages already in transit could still arrive.")
@@ -413,6 +522,7 @@ class MeshActivity:Activity(){
                 }
                 label(block,line.title+" · "+line.time,12,if(line.own)ink else mint,true)
                 label(block,line.body,16,ink).setTextIsSelectable(true)
+                if(line.detail.isNotEmpty())label(block,line.detail,13,ink).setTextIsSelectable(true)
                 if(i==0){
                     if(!initial && !line.own)pop("New message · "+line.title)
                     block.alpha=.1f;block.translationY=dp(8).toFloat()
