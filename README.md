@@ -33,7 +33,7 @@ Use **Appearance** for the gradient, violet, blue and red palettes or **Reduce m
 
 ## Test real phones
 
-Use the matching **v5.0** Windows project and Android build on every device. The new room protocol supports names, phone replies and transport choices. A phone running the older protocol will not appear correctly. Version numbers are in the download names and Android app details.
+Use the matching **v6.0** Windows project and Android build on every device. The room supports direct phone messages, laptop delivery and relayed routes. A phone running the older protocol will not appear correctly. Version numbers are in the download names and Android app details.
 
 ## Run on Windows 11
 
@@ -45,11 +45,26 @@ Use the matching **v5.0** Windows project and Android build on every device. The
 ## Join a room
 
 1. In **Device map → My phones**, click the laptop name and save a name such as **Study PC**. Click **+ Add device** for an eight-digit code. If the first phone already has a room code, enter those digits on the laptop instead.
-2. On each Android 8+ phone, open **install/Paighaam-e-Arsal-v5.0.apk** from the packaged ZIP or the separate APK download. Choose **Update** or **Install**. If prompted, allow your file manager to install this trusted file and turn that permission off afterward. A GitHub source checkout requires building the APK separately.
+2. On each Android 8+ phone, open **install/Paighaam-e-Arsal-v6.0.apk** from the packaged ZIP or the separate APK download. Choose **Update** or **Install**. If prompted, allow your file manager to install this trusted file and turn that permission off afterward. A GitHub source checkout requires building the APK separately.
 3. Open **Paighaam Mesh**. Enter a different name on each phone, up to 24 characters. Enter the same eight digits on every device. Choose **Automatic**, **Bluetooth** or **Wi-Fi**. Leave the optional text key empty for a first test. Tap **Join room**.
-4. Allow Nearby devices for Bluetooth. Android 8–11 also needs location permission and Location enabled for scanning. Keep each phone unlocked with the app open. If the app stops, rejoin. For Wi-Fi use the same private local network as the laptop.
-5. Press **Scan** or enable **Auto-refresh** on Windows. Repeated scans update the same phone. A duplicate name is detected during a scan. Leave the room on the flagged phone, change the name, rejoin and scan again. Click a phone name on Windows for a local nickname for this session. Change the shared phone name on Android.
-6. In **Dispatch**, select a destination, write a message and press **Send**. Check **Messages** on both devices. A receipt shows the confirmed route and the last six characters of the message ID. On Android type a reply and tap **Send to …**. The next laptop scan collects it and another scan confirms it to the phone. Each phone holds one pending reply while its room session stays open.
+4. Allow Nearby devices for Bluetooth. Android 8–11 also needs location permission and Location enabled for scanning. Allow notifications for the active room indicator. Leaving the phone screen no longer ends a room. If Android ends the process, rejoin. For Wi-Fi use the same private local network as the laptop.
+5. Press **Scan** on Windows. **Auto-refresh** starts by default. Keep the Device map tab visible. Repeated scans update the same phone. A duplicate name is detected during a scan. Leave the room on the flagged phone, change the name, rejoin and scan again. Click a phone name on Windows for a local nickname for this session. Change the shared phone name on Android.
+6. To send from Windows, select a destination in **Dispatch**, type a message and press **Send**. The receipt shows the confirmed route and last six characters of the message ID. Check **Messages** on both devices.
+
+## What the room code does
+
+The eight digits identify a group. Generating them gives a phone no special role. Each phone looks for local peers. Windows shows a map from the laptop’s point of view, including neighbors the phones report. Seeing two laptop links does not prove the phones have a link to one another.
+
+| Goal | Steps |
+|---|---|
+| TECNO to Pixel, without a laptop | Start both phones in **Automatic** with the same code. On TECNO, open **Devices**, tap Pixel and send a message. Check the matching receipt and text in **Messages**. Repeat in the other direction. |
+| Choose a phone link | On **Messages**, pick a recipient, then choose **Automatic**, **Bluetooth** or **Wi-Fi**. Automatic tries direct local Wi-Fi first and then Bluetooth if available. A manual choice stays on that transport. |
+| Phone to laptop | Open the local Python page on Windows. Use **Device map → My phones**, enter the code and press **Scan**. Leave Auto-refresh on. On Android select the laptop under **Send to** and press **Queue for laptop**. The laptop collects one pending message per phone on its next scan and acknowledges after decoding. If the receipt fails, a later scan retries it. |
+| Laptop via TECNO to Pixel | In Windows choose **Pixel** as destination, then **Via TECNO**. Both hops must exist. The phone that generated the code could be either device. |
+
+A phone can send directly to another nearby phone without Windows. Multi-hop route planning starts on Windows. A phone message sent directly to a phone stays between those phones. The map can show their reported link without showing their private text.
+
+On Android, **Devices** lists nearby phones, the local network state and the last laptop check-in. If a temporary short ID appears before the name, wait for the name check or tap **Refresh nearby phones**. **Session log** records connection and delivery events. A phone receiving a message can switch apps while joined. A user-started foreground service owns the session, listens for messages and retries when radios return. Android or the manufacturer may still suspend network activity or stop the process. **Leave room** stops the service and clears in-memory history and queued text. Only use this for an active demo.
 
 ## Choose how a phone receives messages
 
@@ -63,13 +78,13 @@ Use the matching **v5.0** Windows project and Android build on every device. The
 | Failure and recovery | Pause the relay on Android, then scan. Resume and scan again. | Check **Device status** and **Connection log**. A missing signal alone cannot identify the cause. |
 | SOS drill | Enter sample text and confirm **SOS drill**. | The laptop attempts a separate delivery per destination with a common ID. No emergency service is contacted. |
 
-**Route** affects this dispatch. **Direct only** skips relays. **Bluetooth only** requires Bluetooth on every hop. **Wi-Fi only** requires a direct LAN path. **Via** selects the first relay by name. The chosen relay may receive by Wi-Fi or Bluetooth, then forwards by Bluetooth. Only routes satisfying the destination and relay preferences are allowed.
+**Route** affects this dispatch. **Direct only** skips relays. **Bluetooth only** requires Bluetooth on every hop. **Wi-Fi only** requires Wi-Fi on every hop. **Via** selects the first relay by name. The chosen relay may receive by Wi-Fi or Bluetooth, then forwards over the next selected Bluetooth or Wi-Fi link. Only routes satisfying the destination and relay preferences are allowed.
 
 ## Reading the map
 
 - The map shows the latest scan. The highlighted path is a preview. The receipt confirms where a message actually went. **Show all links** expands crowded maps. A reported neighbor is a candidate until the app receives an answer through it.
-- A red cross means that link was unavailable in the scan. Click its badge and read **Connection log**. A failed Bluetooth probe and a working Wi-Fi connection can appear on the same phone. Verify the app build, room code, permissions and Bluetooth state. Rejoin after switching Bluetooth back on. Check whether the relay sees nearby phones.
-- Auto-refresh waits 12 seconds after an operation. The laptop contacts devices as needed, one exchange at a time. This is a room of reachable devices, with up to 24 discovered phones per scan and eight hops per route. It does not maintain 24 simultaneous Bluetooth connections. Wi-Fi links require UDP and TCP port 43619 on a private network that allows clients to reach each other.
+- A red cross means that link was unavailable in the scan. Click its badge and read **Connection log**. A failed Bluetooth probe and a working Wi-Fi connection can appear on the same phone. Verify the app build, room code, permissions and Bluetooth state. After switching Bluetooth back on, wait for the listener to recover and rescan. If needed, rejoin. Check whether the relay sees nearby phones.
+- Auto-refresh waits about 6.5 seconds after an operation while the tab is visible. Each scan and its retries take additional time. The laptop contacts devices as needed, one exchange at a time. This is a room of reachable devices, with up to 24 discovered phones per scan and eight hops per route. It does not maintain 24 simultaneous Bluetooth connections. Wi-Fi links require UDP and TCP port 43619 on a private network that allows clients to reach each other.
 - Python explores loop-free routes with a min-heap. Wi-Fi costs 1 and Bluetooth costs 1–9 based on signal. Battery protection adds 4 points per relay below 30% or 9 below 15%. Ties favor fewer hops. The laptop can try three eligible routes with one message ID. If no receipt arrives, check the receiver before sending again.
 - The app uses an eight-digit shared room code for the classroom demo. Use non-sensitive examples. Plain text can be read by relays. For optional AES-GCM text encryption generate a private 32-hex-digit key on Windows and enter it on each recipient before joining. Device names, route and telemetry stay visible. Keep codes and keys off recordings. Live messages stay in the session. The simulator has its own offline queue.
 - Software tests use simulated radios and local sockets. Test actual Bluetooth and Wi-Fi on your phones before presenting. Changes limited to the Windows interface need no new APK when the protocol stays compatible.
@@ -77,6 +92,6 @@ Use the matching **v5.0** Windows project and Android build on every device. The
 ## Source and classroom demo
 
 - **web/topology.js** creates and edits the simulator graph. **web/engine.js** calculates routes offline. **web/studio.js** handles the diagram, guided build and packet animation. **desktop/graph.py** implements the Python algorithms.
-- **desktop/mesh.py** handles discovery, graph selection, status and delivery. **web/field.js** previews routes and operates the local API. Kotlin classes **MeshActivity**, **MeshRadio**, **MeshLan** and **MeshProtocol** implement the phone side.
+- **desktop/mesh.py** handles discovery, graph selection, status and delivery. **web/field.js** previews routes and operates the local API. Kotlin classes **MeshActivity**, **RoomService**, **MeshRadio**, **MeshLan** and **MeshProtocol** implement the phone side.
 - A source-only Git checkout excludes the signed APK and private signing key. To build your own, open **android** in Android Studio with JDK 17, Android SDK 35 and Build Tools 35.0.0. In PowerShell inside **android**, run `.\gradlew.bat :app:assembleDebug`. Install **app/build/outputs/apk/debug/app-debug.apk** on each phone. A different signing key may require uninstalling the test app first.
 - [One-minute class script](docs/DEMO.md) · [Software tests and physical checklist](docs/TESTS.md) · [Studio simulator and original Bluetooth to Wi-Fi relay](docs/STUDIO.md). The original relay tools use a separate protocol on port 43617. Use that mode on each phone together with the **Original relay** desktop page.

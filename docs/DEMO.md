@@ -34,7 +34,7 @@ For another example, finish the exercise and click the weight **2** between A an
 2. Enable **Direct Bluetooth**. The direct link costs 7. Turn on **Relay at 10%**. With battery protection the relay route now costs 14 and direct wins at 7.
 3. Turn on **Laptop Wi-Fi**. The direct link costs 1. Click **Compare paths** and explain the scores.
 4. **Reset demo**. Click **Disconnect Relay**, select a reason and confirm. Reconnect the phone. Add a new device using your own name and a weight. Try the same name again to show the error.
-5. For real phones, open **My phones**, scan and select a destination. Pick an available relay by name. Show the phone message and the matching receipt. Change **Device status → Set for all…** to switch transports. A Wi-Fi-only path in this mode requires a direct LAN connection.
+5. For real phones, open **My phones**, scan and select a destination. Pick an available relay by name. Show the phone message and the matching receipt. Change **Device status → Set for all…** to switch transports. A Wi-Fi-only path requires all the selected links to be on the LAN.
 
 ## Demonstrate the two original diagrams
 

@@ -22,20 +22,24 @@ To exercise the browser with six simulated phones, install Playwright separately
 The classroom APK was compiled with Kotlin 2.0.21 and Android SDK 35, packaged with AAPT2, D8 and zipalign and verified with apksigner (v2 and v3). No physical radios were connected for these checks. The following optional tests use the Kotlin compiler, JDK 17, a local org.json 20240303 JAR named json.jar and Node.js 22+. Run from the project root with TCP and UDP 43619 free.
 
 ```powershell
-kotlinc android/app/src/main/java/edu/paighaam/Network.kt android/app/src/main/java/edu/paighaam/MeshProtocol.kt android/app/src/main/java/edu/paighaam/MeshLan.kt tests/MeshCheck.kt tests/LanCheck.kt tests/EncryptionCheck.kt -cp json.jar -include-runtime -d mesh-checks.jar
+kotlinc android/app/src/main/java/edu/paighaam/Network.kt android/app/src/main/java/edu/paighaam/MeshProtocol.kt android/app/src/main/java/edu/paighaam/MeshLan.kt tests/MeshCheck.kt tests/PhoneCheck.kt tests/LanCheck.kt tests/EncryptionCheck.kt -cp json.jar -include-runtime -d mesh-checks.jar
 python tests/mesh_bridge.py "mesh-checks.jar;json.jar"
 python tests/lan_check.py "mesh-checks.jar;json.jar"
 java -cp "mesh-checks.jar;json.jar" edu.paighaam.EncryptionCheckKt $(node tests/encrypt.js)
 ```
 
-The first check replaces Bluetooth with a pipe and processes packets with real Kotlin relay instances. The second uses real TCP and UDP sockets confined to loopback. The third passes browser ciphertext to the Android inbox. All three leave physical hardware testing open.
+The first check replaces Bluetooth with a byte pipe and exercises Kotlin relay instances. It also checks direct phone messaging over TCP loopback, including retry after a lost receipt, sender names, an incorrect recipient, a paused phone and encrypted text. The second uses real TCP and UDP sockets confined to loopback. The third passes browser ciphertext to the Android inbox. All three leave physical hardware testing open.
 
 ## Physical device checklist
 
+- With Windows closed, join two phones using the same eight digits. Test direct phone messaging with both phones on a private LAN. Turn off Wi-Fi on both phones, select Bluetooth and send in both directions.
+- Keep the room active and switch apps for several minutes on one phone. Check the foreground notification, delivery receipts and the device list when you return. Disable and restore the radios one at a time, then verify discovery returns.
+
+
 - Use matching desktop and phone builds. Join with different names and the same code. Confirm that the map updates on each scan. Rename a phone to match another, scan, then correct the name and scan again.
 - Put four phones on Automatic with both radios available. Use **Set for all…** to choose Bluetooth, then Wi-Fi. Send to each and compare the transport on each receipt. Mix the settings and try a route that the selection disallows.
-- Leave Bluetooth on and turn off laptop Wi-Fi. Pick a destination and a named relay. Confirm that the relay logs forwarding, the receiver displays the text once and the ID suffix matches. Send a reply and wait for two scans.
-- Pause a relay and scan. Resume and repeat. Close the app on that phone to compare an unreported outage. Allow about 14 seconds for stale beacons to expire.
+- Leave Bluetooth on and turn off laptop Wi-Fi. Pick a destination and a named relay. Confirm that the relay logs forwarding, the receiver displays the text once and the ID suffix matches. Send a reply from the phone and wait for the laptop receipt.
+- Pause a relay and scan. Resume and repeat. Switch apps, lock the screen, then send another message. Verify delivery after unlocking. Use Leave room to stop the listener and allow 22–26 seconds for old neighbor reports to expire.
 - Restore the private LAN, scan, choose Automatic and compare paths. Run an SOS drill with sample text and check each reachable phone separately.
 
 ## Original Studio checks
@@ -81,4 +85,4 @@ The desktop browser check used six simulated phones, a named relay, duplicate na
 | Stop C and send Through relay | A reports unconfirmed. |
 | Start C again, verify the IP and code, and retry | A receives a matching confirmation. |
 
-Windows 11 radio drivers, BLE advertising support, Android permission behavior, Wi-Fi client isolation and actual latency depend on the specific devices. Keep both Android apps in the foreground. Optional AES-GCM protects the message text only. Use sample messages.
+Windows 11 radio drivers, BLE advertising support, Android permission behavior, Wi-Fi client isolation and actual latency depend on the specific devices. For the separate Original relay tool, keep both Android apps in the foreground. Optional AES-GCM protects the message text only. Use sample messages.

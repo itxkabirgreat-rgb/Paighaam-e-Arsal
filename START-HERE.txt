@@ -1,23 +1,26 @@
 Paighaam-e-Arsal
 
-REAL DEVICES
-1. Extract the whole ZIP. On Windows 11, double-click Start-Paighaam.bat.
-   First setup needs Python 3.11 or later and internet. Keep the terminal open.
-2. Open Device map > My phones. Click the laptop name to edit it.
-   Click + Add device to show the eight-digit room code.
-3. Install or update Paighaam Mesh on EVERY Android phone using the APK in
-   the install folder. Use matching v5.0 builds. GitHub source needs a separate APK.
-4. Give each phone a unique name. Use the same code. Choose Automatic.
-   Tap Join room. Allow Nearby devices and keep the app on screen.
-5. Press Scan on Windows. Enable Auto-refresh for phone replies.
-6. Under Device status choose Automatic, Bluetooth only or Wi-Fi only
-   per phone or use Set for all. Under Dispatch select a destination,
-   choose a route, type a message and press Send.
-7. Check Messages for text and route. A phone can send a reply to the laptop.
-   Two scans collect and acknowledge it. Check the Connection log for failed links.
+FIRST TEST — TWO PHONES
+1. Open install/Paighaam-e-Arsal-v6.0.apk on BOTH phones. Choose Update.
+2. Open Paighaam Mesh. Pick different names, such as TECNO and Pixel.
+3. Use the same eight digits on both. Choose Automatic and tap Join room.
+   Allow nearby devices and notifications. The code creator has no special role.
+4. On TECNO tap Devices, then Pixel. Write a message and tap Send message.
+   Look for Delivered on TECNO and the message on Pixel. No laptop required.
+5. If Pixel is missing, tap Refresh nearby phones. Check that both phones
+   have Bluetooth on or share the same private Wi-Fi network.
 
-SIMULATION
-Double-click Start-Simulator.html. The practice network works offline.
-Real phones require the local Python launcher.
+ADD THE LAPTOP
+1. Close the older launcher. Extract the entire new ZIP on Windows.
+   Double-click Start-Paighaam.bat. Keep the terminal open.
+   First setup needs Python 3.11 or newer and an internet connection.
+2. Use the local 127.0.0.1 address it opens. Go to Device map > My phones.
+   Enter the phones' code and press Scan. Keep Auto-refresh on and this tab visible.
+3. Phone to laptop — Messages > Send to > laptop. Write and press Queue for laptop.
+   The laptop collects the reply on its next scan. Wait for a receipt.
+4. Laptop to Pixel via TECNO — choose Pixel as destination, Via TECNO as route.
+   If that route is unavailable, check Devices and Session log on both phones.
+5. Leave room on each phone when finished. This clears session messages.
 
-See README.md for a Bluetooth relay example and troubleshooting.
+Start-Simulator.html and the online website are for practice only.
+See README.md for troubleshooting and docs/TESTS.md for a rehearsal checklist.
