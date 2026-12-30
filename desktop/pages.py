@@ -25,7 +25,7 @@ def build():
             extra+='<script src="topology.js"></script><script src="experiments.js"></script><script src="show.js"></script>'
         if script=='live':extra+='<script src="wire.js"></script>'
         if script=='field':
-            extra+='<link rel="stylesheet" href="field.css"><script src="wire.js"></script><script src="mailbox.js"></script><script src="signals.js"></script>'
+            extra+='<link rel="stylesheet" href="field.css"><script src="wire.js"></script><script src="mailbox.js"></script><script src="signals.js"></script><link rel="stylesheet" href="voice/voice.css"><script src="voice/voice.js"></script>'
         (root/(page+'.html')).write_text(f'''<!doctype html>
 <html lang="en" data-theme="violet">
 <head>

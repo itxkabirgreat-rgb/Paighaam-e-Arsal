@@ -61,7 +61,7 @@ if(typeof document!=='undefined')startMap();
 async function startMap(){
   const desktop=Boolean(await bridge());
   let real=desktop,busy=false,data,timer,auto=false,last=null,receipts=[],note='',lastText='';
-  let signals=null;
+  let signals=null,closeVoice=null;
   let showAll=false,preview={},mail=null,draftText={};
   let laptop='My laptop',prefs={},aliases={},acks={},messages=[],demoTarget='',selection='';
   const radio=k=>({net:'Internet',auto:'Automatic',ble:'Bluetooth',wifi:'Wi-Fi'})[k];
@@ -81,6 +81,7 @@ async function startMap(){
   }
   function addLog(text){data.log.unshift({time:Date.now(),text});data.log.length=Math.min(data.log.length,80)}
   function clearRoom(){
+    closeVoice?.();
     signals?.clear();
     mail=null;draftText={};preview={};showAll=false;prefs={};aliases={};acks={};messages=[];last=null;receipts=[];note='';lastText='';selection='';
     data=blank();
@@ -151,7 +152,7 @@ async function startMap(){
     if(!real)example();
     toolbar('<button class="btn" id="setup">'+icon('book')+'Setup</button>');
     $('#setup').onclick=setup;
-    root.innerHTML=`<div class="between modebar"><div class="switcher"><button id="example" aria-pressed="${!real}">Simulation</button><button id="devices" aria-pressed="${real}">My phones</button></div><span id="connection">${real?'Python connected · waiting for scan':'Practice network · simulated messages'}</span></div>
+    root.innerHTML=`<div class="between modebar"><div class="switcher"><button id="example" aria-pressed="${!real}">Simulation</button><button id="devices" aria-pressed="${real}">My phones</button></div>${real?'<button class="primary" id="voiceCalls">Voice calls</button>':''}<span id="connection">${real?'Python connected · waiting for scan':'Practice network · simulated messages'}</span></div>
       <div class="card searchbar"><button class="btn" id="laptop" title="Rename this laptop"></button><button class="primary" id="addDevice">+ Add device</button>
       ${real?`<label>Room code<input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="8 shared digits"></label>
         <label>Phone IP · optional<input id="hint" maxlength="15" placeholder="Optional IPv4"></label>
@@ -179,6 +180,22 @@ async function startMap(){
       <div class="pair mt"><section class="card"><div class="between"><h2>${icon('pulse')} Device status</h2><select aria-label="Set transport for all devices" id="batch"><option value="">Set for all…</option>${modes()}</select></div><p class="help">Choose a local link for each device. Leave it on Automatic to allow internet fallback.</p><div id="phones"></div></section>
         <section class="card"><div class="between"><h2>${icon('history')} Connection log</h2><button class="textBtn" id="saveLog">Save log</button></div><div id="checks"></div><div class="scrollList" id="changes"></div></section></div>`;
     if(real){
+      $('#voiceCalls').onclick=()=>{
+        const pin=$('#pin').value,online=$('#online').checked&&!$('#testLocal').checked;
+        if(!mail||!/^\d{8}$/.test(pin))return toast("Enter the room details and press Scan first.");
+        if(closeVoice)return;
+        const dialog=document.createElement('dialog');
+        dialog.setAttribute('aria-label','Voice calls');
+        dialog.className='voiceDialog';
+        document.body.append(dialog);dialog.showModal();
+        const config={me:mail.me,seed:mail.room,name:laptop,online};
+        closeVoice=window.openVoice(dialog,config,data=>{
+          if(!dialog.open||online!==($('#online').checked&&!$('#testLocal').checked))
+            throw Error('Room changed');
+          return online?postAPI('relay',data):postAPI('voice',{pin,data});
+        },()=>{closeVoice=null;dialog.close();dialog.remove()});
+        dialog.oncancel=e=>{e.preventDefault();closeVoice?.()};
+      };
       $('#signalsPanel').hidden=false;
       signals=new RoomSignals($('#roomSignals'));
       $('#useHotspot').onchange=()=>{
