@@ -71,6 +71,12 @@ class RoomService:Service(){
         private set
     private var online:Online?=null
     private var textKey=""
+    @Volatile var calls:VoiceLan?=null
+    fun voiceSeed()=namespace(pin,textKey)
+    fun voiceSync(data:org.json.JSONObject,session:VoiceLan):org.json.JSONObject {
+        check(active===this && !closed && !router.paused && !router.collision && session===calls)
+        return if(onlineEnabled) syncHTTP(RELAY,data) else session.sync(data,lan)
+    }
     private val cloud=Executors.newSingleThreadScheduledExecutor()
     private val failedLocal=ConcurrentHashMap.newKeySet<String>()
     private val retry=ConcurrentHashMap<String,Long>()
@@ -339,6 +345,10 @@ class RoomService:Service(){
             nextWifi=now+10000
             try{
                 val server=MeshLan(address,me,pin,::log,router::process)
+                server.onVoice={line->
+                    if(!onlineEnabled && !closed && !router.paused && !router.collision)
+                        calls?.respond(line)?:"X" else "X"
+                }
                 lan=server
                 server.start()
                 ip=address
@@ -556,6 +566,7 @@ class RoomService:Service(){
         closed=true
         if(active===this)active=null
         maintenance.shutdownNow();sender.shutdownNow();lookup.shutdownNow();cloud.shutdownNow()
+        calls?.close();calls=null
         closeLan();ble?.stop();ble=null
     }
     override fun onDestroy(){closeRoom();super.onDestroy()}

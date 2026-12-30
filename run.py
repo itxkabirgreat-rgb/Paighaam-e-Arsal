@@ -13,6 +13,7 @@ from pathlib import Path
 
 from desktop.transport import transmit
 from desktop.mesh import Mesh
+from desktop.voice import sync as voice_sync
 from desktop.graph import analyze
 
 ADDRESS = ("127.0.0.1", 8765)
@@ -104,10 +105,20 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, content, TYPES[file.suffix])
 
     def do_POST(self):
-        if (self.path not in ("/api/send", "/api/graph", "/api/mesh", "/api/relay") or self.headers.get("Host") != HOST
+        if (self.path not in ("/api/send", "/api/graph", "/api/mesh", "/api/voice", "/api/relay") or self.headers.get("Host") != HOST
                 or self.headers.get("Origin") != ORIGIN or self.headers.get("X-Session") != TOKEN
                 or self.headers.get_content_type() != "application/json"):
             return self.reply(403, {"error": "Reopen the local Paighaam-e-Arsal page."})
+        if self.path == "/api/voice":
+            try:
+                size = int(self.headers.get("Content-Length", 0))
+                if not 1 <= size <= 17000:
+                    raise ValueError()
+                payload = json.loads(self.rfile.read(size))
+                job = asyncio.run_coroutine_threadsafe(voice_sync(MESH, payload), self.server.loop)
+                return self.reply(200, job.result(timeout=4))
+            except (TimeoutError, ValueError, TypeError, KeyError, AttributeError):
+                return self.reply(400, {"error": "Scan this room before opening local calls."})
         if self.path=="/api/relay":
             # The browser sends sealed envelopes only. The host is fixed by the launcher.
             try:

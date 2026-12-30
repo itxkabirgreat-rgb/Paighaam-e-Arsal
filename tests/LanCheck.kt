@@ -9,9 +9,15 @@ fun main(args:Array<String>){
         {},{text,_,_->messages.add(text)})
     val server=MeshLan(args[0],"abcde123",pin,{},c::process)
     try {
+        val voice=VoiceLan("abcde123")
+        server.onVoice=voice::respond
         server.start()
         println("ready")
-        readLine()
-        println(messages.single())
+        while(true){
+            val line=readLine()?:break
+            println(voice.sync(org.json.JSONObject(line),server))
+        }
+        voice.close()
+        println(messages.singleOrNull().orEmpty())
     } finally {server.stop()}
 }

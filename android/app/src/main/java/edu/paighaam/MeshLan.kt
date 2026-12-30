@@ -32,6 +32,12 @@ class MeshLan(private val ip:String,private val id:String,private val pin:String
         check(!closed && allowed(remote))
         return sendLan(ip,remote,raw,hops)
     }
+    @Volatile var onVoice:((String)->String)?=null
+    fun voice(peer:String,text:String):String{
+        val remote=neighbors[peer]?.first ?: throw HopError('N')
+        check(!closed && allowed(remote))
+        return voiceExchange(ip,remote,text)
+    }
     fun discover(){
         if(closed || !privateIp(ip))return
         previous=query
@@ -71,17 +77,12 @@ class MeshLan(private val ip:String,private val id:String,private val pin:String
                         try {
                             peer.use{
                                 it.soTimeout=3500
-                                val stream=it.getInputStream()
-                                val data=ByteArrayOutputStream()
-                                val until=System.nanoTime()+4000000000L
-                                while(data.size()<MAX_FRAME && System.nanoTime()<until){
-                                    val b=stream.read()
-                                    if(b<0)break
-                                    if(b==10){
-                                        if(!closed)it.getOutputStream().write((process(data.toByteArray(),"Wi-Fi")+"\n").toByteArray())
-                                        break
-                                    }
-                                    data.write(b)
+                                val frame=readMeshLine(it.getInputStream().buffered())
+                                if(!closed){
+                                    val reply=if(frame.size>=3 && String(frame,0,3)==VOICE_PREFIX)
+                                        onVoice?.invoke(String(frame,Charsets.UTF_8))?:"X"
+                                    else process(frame,"Wi-Fi")
+                                    it.getOutputStream().write((reply+"\n").toByteArray())
                                 }
                             }
                         }catch(_:Exception){}finally{slots.release()}
