@@ -85,3 +85,32 @@
 .queued>div{min-width:0;overflow-wrap:anywhere}
 #keys .line{flex-wrap:wrap}
 @media(max-width:560px){.queued{align-items:flex-start;flex-direction:column}.internet{padding:12px}.internet #keys{min-width:0}}
+
+#signalsPanel[hidden],#failedLinks[hidden]{display:none}
+#signalsPanel{background:linear-gradient(115deg,#121e37,#11182d 65%,#211c3a);overflow:hidden}
+#failedLinks{display:grid;gap:6px;margin:8px 0 16px;font-size:13px;line-height:1.5;color:#eacddc}
+#failedLinks div{padding:9px 15px;background:#ac42641a;border-left:2px solid var(--bad);border-radius:5px}
+#failedLinks b{color:var(--bad);margin-right:9px}
+#chat small{white-space:pre-line;overflow-wrap:anywhere}
+.scopeHead,.scopeHead>.line{flex-wrap:wrap;gap:10px}
+.scopeHead{margin:16px 0 8px}
+#metric{max-width:min(100%,300px);min-width:0}
+#range{display:flex}
+#range button{white-space:nowrap;padding:8px 12px;font-size:13px}
+.scopeLayout{display:grid;grid-template-columns:minmax(0,2fr) minmax(220px,1fr);gap:22px}
+#trace{width:100%;height:218px;display:block;touch-action:pan-y}
+#readout{font-size:18px;letter-spacing:-.4px;font-weight:700;color:#84f8e4;margin:8px 0}
+#inspectPoint{color:var(--m);font-size:13px;min-height:24px}
+#readings{display:grid;gap:8px;align-content:start;max-height:300px;overflow:auto;min-width:0}
+#readings button{color:var(--t);background:#090f24a6;border-radius:13px;padding:12px;text-align:left;border:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:14px}
+#readings span{overflow-wrap:anywhere}
+#readings small{grid-column:1/-1;color:var(--m)}
+#readings button[aria-pressed=true]{border-color:#63dcd19e;background:#1467663b}
+@media(max-width:800px){.scopeLayout{grid-template-columns:100%}.scopeHead .line{width:100%}#readings{max-height:230px}}
+.badgeWhy{font-size:11px;position:absolute;top:100%;white-space:nowrap;left:50%;transform:translateX(-50%);background:#36182f;padding:2px 7px;border-radius:6px}
+#testLocal:checked{accent-color:var(--ok)}
+.internet:has(#testLocal:checked){border-color:#71d8cc99}
+#readout::before{content:"";display:inline-block;width:8px;height:8px;border-radius:100%;background:currentColor;margin-right:9px}
+#signalsPanel .scopeHead>.line{display:flex;align-items:center}
+#signalsPanel #metric{width:auto;max-width:min(100%,280px)}
+@media(max-width:560px){.badgeWhy{font-size:9px}}

@@ -78,6 +78,20 @@ def check():
             join(key)
             assert "Test Pixel" in page.text_content("#dest"), (page.inner_html("#dest"),page.inner_text("#netState"),page.inner_text("#dispatchStatus"))
             assert "Internet" in page.inner_text("#rationale")
+            assert "Internet relay" in page.inner_text("#readings")
+            attempted = []
+            page.on("request",lambda r: attempted.append(r.url) if r.url.endswith("/api/relay") else None)
+            page.check("#testLocal")
+            assert page.is_disabled("#online") and not page.is_checked("#online")
+            step()
+            page.fill("#letter","Offline mode test")
+            step("#sendNow")
+            assert page.is_visible("#drafts") and not attempted,attempted
+            page.click("[data-cancel]")
+            page.uncheck("#testLocal")
+            page.check("#online")
+            step()
+            assert attempted
             page.route("**/api/relay", lambda r: r.fulfill(status=503, json={"error": "Offline"}))
             step()
             assert "Save draft" in page.inner_text("#sendNow")
@@ -106,6 +120,7 @@ def check():
             assert page.locator("#chat .incoming").count() == 1
             join(key)
             assert page.inner_text("#chat").count("Received پیغام") == 1
+            assert "Receipt " in page.inner_text("#chat") and "Internet relay" in page.inner_text("#chat")
             page.click("#clearChat")
             join(key)
             assert "Received پیغام" not in page.inner_text("#chat")

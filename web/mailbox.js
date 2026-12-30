@@ -11,6 +11,7 @@ class DeskMail{
     this.me=store.getItem('paighaam.id')||randomHex(4);
     store.setItem('paighaam.id',this.me);
     this.acks=new Map();
+    this.desktops=new Set();
     this.read();
   }
   read(){
@@ -30,10 +31,16 @@ class DeskMail{
       if(!doc.out.some(m=>m.id===d.id))doc.out.push(d);
     });
   }
-  finish(id,target){
+  finish(id,target,receipt){
     return this.update(doc=>{
       const i=doc.out.findIndex(m=>m.id===id&&m.dest===target);
-      return i===-1?null:doc.out.splice(i,1)[0];
+      if(i===-1)return null;
+      const [d]=doc.out.splice(i,1);
+      if(receipt){
+        d.receipt=receipt;
+        doc.sent=[...(doc.sent||[]),d].slice(-60);
+      }
+      return d;
     });
   }
   remember(m){
@@ -67,13 +74,16 @@ class DeskMail{
     const result=await post({room:this.room,me:this.me,profile,send});
     if(!Array.isArray(result.incoming)||!Array.isArray(result.peers))throw Error('Relay unavailable');
     for(const [id] of pending)this.acks.delete(id);
-    const peers={};
+    const peers={};this.desktops.clear();
     const valid=v=>typeof v==='string'&&v.trim()&&v.length<=24&&!/[\x00-\x1f\x7f]/.test(v);
     for(const row of result.peers){
       try{
         if(!/^[0-9a-f]{8}$/.test(row.device)||row.device===this.me)continue;
         const info=await this.unpack(row.device+'|profile',row.box);
-        if(valid(info.name))peers[row.device]=info.name;
+        if(valid(info.name)){
+          peers[row.device]=info.name;
+          if(info.type==="laptop")this.desktops.add(row.device);
+        }
       }catch{}
     }
     for(const row of result.incoming){
@@ -82,7 +92,7 @@ class DeskMail{
       let info;
       try{info=await this.unpack([sender,this.me,id,kind].join('|'),box)}catch{continue}
       if(kind==='ack'&&info.ok===true){
-        const d=this.finish(id,sender);
+        const d=this.finish(id,sender,{route:[name,"Internet relay",this.saved.contacts[sender]||peers[sender]||sender],kinds:["Internet"],at:Date.now()});
         if(d)await delivered(d);
       }else if(kind==='msg'&&valid(info.name)&&typeof info.wire==='string'){
         if(await receive({id,source:sender,by:info.name,text:info.wire,route:[sender,'A'],online:true}))

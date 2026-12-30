@@ -15,6 +15,7 @@ names=['Adeel','Sara','Blue','Fourth','Fifth','Sixth']
 room='12345678'
 sent=[]
 interrupted=False
+loss=False
 attempts=[]
 async def ble(pin):return [(id,id,-47) for id in ids[:4]]
 async def lan(pin,hint):return [(id,'192.168.1.'+str(i+1)) for i,id in enumerate(ids[:4])]
@@ -23,6 +24,8 @@ async def exchange(kind,peer,raw,hops):
     n=frame['r'].split('.')[-1];i=ids.index(n)
     result='D'
     if frame['k']=='probe':
+        if loss and kind=='ble' and n==ids[0]:
+            raise TimeoutError()
         others=','.join(o+'2' for o in ids if o!=n)
         result='P|'+n+'|82|1|'+mesh.encode(names[i])+'|'+others+'|0|'+('abcd123456789abc' if i==0 and not frame['t'] else '')
     elif frame['k']=='pull':result='Q|abcd123456789abc|'+mesh.encode('پیغام received')
@@ -59,6 +62,12 @@ with sync_playwright() as pl:
     print(page.inner_text('#topologyCount'))
     assert page.locator('[data-row]').count()==6
     assert 'پیغام received' in page.inner_text('#chat')
+    assert "-47 dBm" in page.inner_text("#readings")
+    page.select_option('#metric','ble'+ids[0])
+    page.click('[data-minutes="15"]')
+    assert "-47 dBm" in page.inner_text('#readout')
+    page.check('#useHotspot')
+    assert "Hotspot" in page.inner_text('#readings')
     page.select_option('#dest',ids[1])
     page.select_option('[data-pref="00000003"]','ble')
     page.select_option('#choice','via:'+ids[2])
@@ -118,6 +127,18 @@ with sync_playwright() as pl:
     assert page.locator('.cables path').count()>focused
     page.click('#linkView')
     assert page.locator('.cables path').count()==focused
+    loss=True
+    page.click('#scan')
+    page.wait_for_function("!document.querySelector('#scan').disabled")
+    assert "timed out" in page.inner_text('#failedLinks')
+    assert "timed out" in page.inner_text('#readings')
+    assert "Receipt " in page.inner_text('#chat') and 'Bluetooth' in page.inner_text('#chat')
+    loss=False
+    page.click('#scan')
+    page.wait_for_function("!document.querySelector('#scan').disabled")
+    assert page.is_hidden('#failedLinks')
+    if os.environ.get('PREVIEW_CHART'):
+        page.locator('#signalsPanel').screenshot(path=os.environ['PREVIEW_CHART'])
     page.set_viewport_size({'width':390,'height':800})
     page.wait_for_timeout(350)
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
