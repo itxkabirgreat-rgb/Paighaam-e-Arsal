@@ -48,7 +48,7 @@ $('#export').onclick=()=>modal('Export report','<p>The report includes your simu
 popup.addEventListener('click',e=>{
   const safe=v=>'"'+String(v).replace(/^([=+@-])/,"'$1").replaceAll('"','""')+'"';
   if(e.target.id==='json')download('Paighaam-report.json',JSON.stringify({generated:new Date(),simulationTotals:stats,events:timeline},null,2),'application/json');
-  if(e.target.id==='csv')download('Paighaam-events.csv','Time,Network,Event,Description,Path,Simulated ms\r\n'+timeline.map(o=>[new Date(o.time).toISOString(),o.key,o.type,o.text,o.route.join(' > '),o.delay??''].map(safe).join(',')).join('\r\n'),'text/csv;charset=utf-8');
+  if(e.target.id==='csv')download('Paighaam-events.csv','Time,Network,Event,Description,Path,Simulated ms\r\n'+timeline.map(o=>[new Date(o.time).toISOString(),o.key,o.type,o.text,safe(o.route.join(' > ')),o.delay??''].map(safe).join(',')).join('\r\n'),'text/csv;charset=utf-8');
 });
 filterLog();
 new ResizeObserver(displayEvent).observe($('#graph'));

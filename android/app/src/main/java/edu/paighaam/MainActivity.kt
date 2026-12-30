@@ -132,7 +132,7 @@ class MainActivity : Activity() {
         body.setText("Hello from the relay")
         action = add(button("Start receiver"), 18)
         action.setOnClickListener { if (running) stop() else start() }
-        label("Keep the app open on a private network. Messages use plain text unless A and C set the same optional key.", 13)
+        label("Keep the app open on a private network. Messages use plain text unless sender and receiver set the same optional key.", 13)
         label("SESSION LOG", 12, cyan)
         events = label("", 15, light)
         events.setTextIsSelectable(true)
@@ -151,9 +151,9 @@ class MainActivity : Activity() {
         if (index == 0 && code.text.isBlank()) code.setText(sessionCode)
         address.hint = if (index == 1) "Receiver IP (omit for BLE only)" else "Receiver IPv4 address"
         hints.text = when (index) {
-            0 -> "Phone C  /  Start listening on Wi-Fi. Copy the code and the IP shown below to the other devices."
-            1 -> "Phone B  /  Enter C’s code and IP. For Bluetooth only, choose any eight digits and use them on the laptop."
-            else -> "Phone B  /  Test the second hop. Send a text directly to Phone C over local Wi-Fi."
+            0 -> "Receiver  ·  Start listening on Wi-Fi. Copy the code and the IP shown below to the other devices."
+            1 -> "Relay  ·  Enter the receiver’s code and IP. For Bluetooth only, choose any eight digits and use them on the laptop."
+            else -> "Relay  ·  Test the second hop. Send a text directly to the receiver over local Wi-Fi."
         }
         update(false)
     }
@@ -179,7 +179,7 @@ class MainActivity : Activity() {
         val ip = address.text.toString().trim()
         if (!pin.matches(Regex("[0-9]{8}"))) { code.error = "Enter eight digits"; return }
         if ((role == 2 || (role == 1 && ip.isNotEmpty())) && !privateIp(ip)) {
-            address.error = "Use the private IPv4 address shown on C"; return
+            address.error = "Use the private IPv4 address shown on the receiver"; return
         }
         if (role == 1 && Build.VERSION.SDK_INT >= 31 && permissions.any {
                 checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
@@ -215,7 +215,7 @@ class MainActivity : Activity() {
                     thread(isDaemon = true) {
                         val result = when (sendOnWifi(ip, packet)) {
                             "D" -> "Destination confirmed  ·  " + packet.id.takeLast(6)
-                            "X" -> "Check C’s code and leave its optional key blank for this test."
+                            "X" -> "Check the receiver’s code and leave its optional key blank for this test."
                             else -> "Unconfirmed. Check IP, code and Wi-Fi."
                         }
                         runOnUiThread { if (version == token) { log(result); update(false) } }

@@ -2,7 +2,7 @@
 const guide=[
   ['Simulator','Race two routes','In the original seven-device mesh, choose Compare and Race packets. “The mint path takes three hops and costs 7. The gold path uses only two hops but costs 11. We choose the lowest sum.” Play Dijkstra to see the distances change. Run the outage drill on B to show the backup route and automatic recovery.','index'],
   ['Simulator','Build a shortcut','Choose Guided build. Add phone H and connect A to H with weight 1. Connect H to G with weight 2. “Dijkstra adds the weights along each path. The new route costs 3, so it wins over the original 7.” Disconnect H and send a packet. Watch it travel from A through B and E to G.','index'],
-  ['Device map','Show two Bluetooth hops','“A sends to B. B forwards to C over Bluetooth and returns C’s receipt. The two links cost 2 + 3 = 5. A direct link costing 7 loses until B’s battery runs low.” Turn on Direct BLE, then B at 10%, then Laptop Wi-Fi. Compare paths explains each change.','field'],
+  ['Device map','Show two Bluetooth hops','Choose Simulation. The two links through Relay cost 2 + 3 = 5. Turn on Direct Bluetooth, then lower the relay battery to 10%. Compare paths and try Laptop Wi-Fi. Under My phones, choose Add device to connect real phones by name.','field'],
   ['Mesh routing','Start with one packet','“Each device is a vertex. Each link is an edge. The numbers tell us the delay.” Send a packet and disconnect B. The route changes from 5 ms through B to 8 ms through C.','mesh'],
   ['Queue','Show a blackout','“With both relays down there is no route. We hold the packet until a link returns.” Click Queue packet, then reconnect C. Use Load example on the queue page to explain SOS priority.','messages'],
   ['Hybrid relay','Switch the transport','“A is my laptop. B receives the message by Bluetooth and forwards it to C over Wi-Fi.” Switch Direct Wi-Fi on. Now A can reach C in one hop.','hybrid'],
@@ -15,7 +15,7 @@ ${guide.map(([name,action,copy,url],i)=>'<details '+(i?'':'open')+'><summary>0'+
 <section class="card"><h2>${icon('play')} Short film · 25 seconds</h2>
 <video src="intro.mp4#t=0.6" controls playsinline muted preload="metadata" aria-label="Silent animation of all six routing examples"></video>
 <p>Use the guided demo to pause between examples or change a route yourself. Choose Analyze route on either diagram to copy it to the algorithm arena. Undo brings your previous network back.</p>
-<div class="rule"></div><h3>During a video call</h3><p>Keep laptop Wi-Fi on for the call. Use the simulated switches or select Via B in the Windows app to force Bluetooth for the first hop.</p>
+<div class="rule"></div><h3>During a video call</h3><p>Keep laptop Wi-Fi on for the call. Use the simulated switches or choose a named relay and set its connection to Bluetooth only.</p>
 <a href="field.html" class="textBtn">Live setup ${icon('arrow')}</a></section></div>
 <section class="card mt"><div class="between"><h2>${icon('stack')} What the code does</h2><a class="textBtn" href="algorithms.html">Algorithm arena ${icon('arrow')}</a></div>
 <p>V counts devices. E counts links. These time bounds refer to the Python implementations, excluding the written explanation of each step.</p>
