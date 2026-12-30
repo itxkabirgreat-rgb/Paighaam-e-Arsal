@@ -17,7 +17,7 @@ For a video call, keep the laptop online. **Through relay** sends by Bluetooth f
 You need Windows 11, Python 3.11 or newer (3.12 recommended), a laptop with BLE, and two Android 8+ phones. B needs Bluetooth Low Energy advertising support. You need an ordinary private Wi-Fi network where devices can reach each other. No cloud service is required.
 
 1. Install Python from [python.org](https://www.python.org/downloads/windows/) if needed. Enable the Python launcher during setup.
-2. Open the extracted **Paighaam-e-Arsal-v6.0** folder in your editor. In the PowerShell terminal run the command below, or double-click the same file in Explorer.
+2. Open the extracted **Paighaam-e-Arsal-v7.0** folder in your editor. In the PowerShell terminal run the command below, or double-click the same file in Explorer.
 
 ```powershell
 .\Start-Paighaam.bat
@@ -37,7 +37,7 @@ Use your installed Python version in the first command. Use the page opened by t
 
 ## Prepare the phones
 
-1. Copy **install/Paighaam-e-Arsal-v6.0.apk** to both phones. Open the APK with the Android package installer. On each device choose **Open original relay tools** before following these steps. You can alternatively build from source using the steps below.
+1. Copy **install/Paighaam-e-Arsal-v7.0.apk** to both phones. Open the APK with the Android package installer. On each device choose **Open original relay tools** before following these steps. You can alternatively build from source using the steps below.
 2. Put both phones on the same private Wi-Fi. Keep both apps in the foreground. Leaving the app, rotating the phone or closing a session may stop it.
 3. On **C**, choose **Receiver**, leave the optional key empty and tap **Start receiver**. Scroll to the log. Note its IPv4 address and the eight-digit code. Keep the code out of screen recordings.
 4. On **B**, choose **Wi-Fi test**. Enter C’s IP and code. Send a short message. Check that C shows the text and B shows confirmation. This checks module 2 independently.

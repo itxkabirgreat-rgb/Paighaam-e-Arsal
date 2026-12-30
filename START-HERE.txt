@@ -1,26 +1,43 @@
-Paighaam-e-Arsal
+Paighaam-e-Arsal  |  v7.0
 
-FIRST TEST — TWO PHONES
-1. Open install/Paighaam-e-Arsal-v6.0.apk on BOTH phones. Choose Update.
-2. Open Paighaam Mesh. Pick different names, such as TECNO and Pixel.
-3. Use the same eight digits on both. Choose Automatic and tap Join room.
-   Allow nearby devices and notifications. The code creator has no special role.
-4. On TECNO tap Devices, then Pixel. Write a message and tap Send message.
-   Look for Delivered on TECNO and the message on Pixel. No laptop required.
-5. If Pixel is missing, tap Refresh nearby phones. Check that both phones
-   have Bluetooth on or share the same private Wi-Fi network.
+ONE ROOM ON DIFFERENT NETWORKS
 
-ADD THE LAPTOP
-1. Close the older launcher. Extract the entire new ZIP on Windows.
-   Double-click Start-Paighaam.bat. Keep the terminal open.
-   First setup needs Python 3.11 or newer and an internet connection.
-2. Use the local 127.0.0.1 address it opens. Go to Device map > My phones.
-   Enter the phones' code and press Scan. Keep Auto-refresh on and this tab visible.
-3. Phone to laptop — Messages > Send to > laptop. Write and press Queue for laptop.
-   The laptop collects the reply on its next scan. Wait for a receipt.
-4. Laptop to Pixel via TECNO — choose Pixel as destination, Via TECNO as route.
-   If that route is unavailable, check Devices and Session log on both phones.
-5. Leave room on each phone when finished. This clears session messages.
+1. Close the old launcher. Extract the whole new ZIP. On Windows 11, double-click
+   Start-Paighaam.bat. Keep the terminal open. First setup needs Python 3.11+
+   and internet. Use the page it opens on 127.0.0.1, then Device map > My phones.
+2. On both Android phones open install/Paighaam-e-Arsal-v7.0.apk. Choose Update
+   or Install. In Paighaam Mesh choose different names and Automatic.
+3. Pick ONE eight-digit code. Use the same code everywhere. On the laptop tick
+   Internet relay, open Room key and press Generate ONCE. Use Copy key to share
+   it privately. Keep the code and key somewhere safe for rejoining.
+4. On each phone tick Internet relay. Paste that same 32-character key, tap
+   Join room and allow the relevant permissions. Tap Scan on the laptop.
+   Keep Auto-refresh on and this tab visible. Watch for Internet relay available.
+5. On a phone tap Devices, then the other device's name. To reach the laptop
+   online, pick its name with Internet beside it. The local laptop scan option
+   is for nearby pickup only. On Windows choose a destination in Dispatch.
+   Leave the route on Automatic. Type a short message and send it once.
 
-Start-Simulator.html and the online website are for practice only.
-See README.md for troubleshooting and docs/TESTS.md for a rehearsal checklist.
+TEST SAVED DRAFTS
+
+1. Start with two phones that can see each other. Turn off Wi-Fi, Bluetooth
+   and mobile data on the sending phone. Keep the room open.
+2. Select the previous recipient under Messages and send a short text.
+   Check Saved drafts. If a local link was cached, let the attempt time out.
+3. Turn mobile data back on. Leave the receiver online. Do not press Send
+   again. The draft disappears after the receiver confirms it. Stop retries
+   cancels further attempts. A packet already in transit can still arrive.
+
+LOCAL DEMO
+
+Internet relay can stay off. For local-only rooms use the same room code
+and either leave the key blank on all devices or use the same key everywhere.
+Use nearby Bluetooth or the same private Wi-Fi. To demonstrate three phones,
+set the sender to Bluetooth, the middle to Automatic and the last to Wi-Fi.
+Put the last two on the same LAN. Tap the last phone on the sender after
+the middle has reported its neighbors. Leave the message route on Automatic.
+
+Leave room pauses retries. Rejoin with the same details to resume. On Windows
+use the same browser profile, local address and port. Avoid private browsing.
+The simulator and Start-Simulator.html are for practice only.
+See README.md and docs/TESTS.md for details and troubleshooting.

@@ -64,6 +64,6 @@ For another example, finish the exercise and click the weight **2** between A an
 
 **What does self-healing mean here?** The simulator changes routes after a failure. Original relay in Automatic mode tries one direct connection and one fallback relay for each send. The pilot has three real devices.
 
-**Can a message travel with no internet?** Yes, if Bluetooth connects A and B and local Wi-Fi connects B and C. Without any complete path, a message has to wait. Automatic waiting and resuming is implemented in the simulator.
+**Can a message travel with no internet?** Yes, if Bluetooth connects A and B and local Wi-Fi connects B and C. Without any complete path, a message has to wait. For real messages, press Send once. The app saves the draft and retries when a permitted route returns. For separate networks, enable Internet relay with the same shared key on both devices.
 
 **What was tested?** The graph, the queue, the Android build and local TCP communication between Python and Kotlin were tested in software. Describe actual Bluetooth delivery only after testing on the phones.
