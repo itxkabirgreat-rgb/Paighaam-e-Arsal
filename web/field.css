@@ -28,6 +28,8 @@
 .phoneRow span{flex:1}.phoneRow small,.receipt small{display:block;margin-top:4px;font-weight:500}
 #toggles button{flex-grow:1}
 .receipt{padding:10px 0;border-top:1px solid var(--line)}
+#topologyCount{padding:0 22px 17px;color:var(--hi);font-size:13px;font-weight:700}
+#packetDetail:not(:empty){padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(var(--r),.1);line-height:1.5;overflow-wrap:anywhere}
 .sendBox details{padding:10px 0;font-size:14px}
 .sendBox .line button{flex:1}
 .sendBox #ctrl{gap:12px}
@@ -40,3 +42,32 @@
 
 
 .phoneControls{margin-top:10px;flex-wrap:wrap}.phoneControls .btn{flex:1;min-width:128px}.phoneControls .btn i{color:var(--hi)}
+#circuit{inset:0 5px}
+#circuit .device .nameplate{padding:5px 8px;max-width:clamp(94px,14vw,140px)}
+#circuit .nameplate strong{display:block;background:transparent;width:auto;height:auto;overflow:hidden;text-overflow:ellipsis;color:inherit}
+#circuit .nameplate,#circuit .score{cursor:pointer;pointer-events:auto}
+#circuit .score{z-index:2}
+#fieldBadge{padding:5px 9px;left:8px;top:8px}
+.fieldLayout>*{min-width:0}
+#chosen,#laptop,.peerCard,.linkCheck,.receipt{overflow-wrap:anywhere}
+#chosen{font-size:clamp(17px,1.5vw,23px)}
+#laptop:before{content:"✎  ";color:var(--hi)}
+#laptop{max-width:240px}
+#batch{max-width:145px}
+#chat,#checks,#phones{max-height:395px;overflow:auto;scrollbar-width:thin}
+#chat{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+#chat article{padding:13px 18px;max-width:88%;border-radius:15px;overflow-wrap:anywhere;border:1px solid var(--line);align-self:flex-end;background:linear-gradient(120deg,rgba(var(--r),.22),rgba(var(--r),.08))}
+#chat article.incoming{align-self:flex-start;background:#15897825;border-color:#32daba55}
+#chat .incoming small{color:var(--ok)}
+#chat article div{white-space:pre-wrap;padding:5px 0}
+#chat small,.help,.linkCheck{font-size:13px;color:var(--m)}
+.peerCard,.linkCheck{padding:10px 2px;border-bottom:1px solid var(--line)}
+.peerCard select{padding:7px 12px}
+.peerCard button{padding:7px 0 12px;text-align:left}
+.joinCode{font:700 26px var(--type);letter-spacing:4px;color:var(--hi)}
+#newNode label{margin-top:12px}
+#checks:empty{display:none}
+@media(max-width:560px){#batch{max-width:116px}#circuit .score{font-size:10px;gap:2px;padding:3px 6px}.mapHeader{flex-wrap:wrap}.keyLinks{font-size:10px}.searchbar{padding:12px;gap:8px}}
+#linkView{position:absolute;top:8px;right:9px;font-size:12px;min-height:28px;padding:4px 10px;z-index:3}
+#linkView[hidden]{display:none}
+#circuit .device .nameplate strong{white-space:nowrap}

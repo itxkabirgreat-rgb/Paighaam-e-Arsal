@@ -8,7 +8,7 @@ import kotlin.concurrent.thread
 
 // UDP presence and TCP payloads share a port number. Only a registered
 // private Wi-Fi address is used for the TCP listener.
-class MeshLan(private val ip:String,private val id:Char,private val pin:String,
+class MeshLan(private val ip:String,private val id:String,private val pin:String,
               private val log:(String)->Unit,private val process:(ByteArray,String)->String){
     private val udp=DatagramSocket(null)
     private val tcp=ServerSocket()
@@ -52,7 +52,7 @@ class MeshLan(private val ip:String,private val id:Char,private val pin:String,
         udp.reuseAddress=true
         udp.bind(if(ip=="127.0.0.1")InetSocketAddress(ip,MESH_PORT) else InetSocketAddress(MESH_PORT))
         thread(isDaemon=true){
-            val pattern=Regex("PEA3\\|"+roomTag(pin)+"\\|[0-9a-f]{12}")
+            val pattern=Regex("PEA5\\|"+roomTag(pin)+"\\|[0-9a-f]{12}")
             try{
                 while(!closed){
                     val p=DatagramPacket(ByteArray(96),96)

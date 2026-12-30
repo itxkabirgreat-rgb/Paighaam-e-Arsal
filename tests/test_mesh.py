@@ -12,7 +12,7 @@ from desktop import mesh
 
 PIN='12345678'
 MID='1234567890abcdef'
-SEND=dict(pin=PIN,action='send',dest='C',text='hello',id=MID)
+SEND=dict(pin=PIN,action='send',dest='ccdd0012',text='hello',id=MID)
 SCAN=dict(pin=PIN,action='scan')
 
 def edge(a,b,cost,kind='ble'):
@@ -21,9 +21,10 @@ def edge(a,b,cost,kind='ble'):
 class Network:
     """Keep discovery and receipt processing real. Supply a small radio topology."""
     def __init__(self):
-        self.local=[('B','B',-42)]
+        self.local=[('bb110000','relay',-42)]
         self.ips=[]
-        self.rows={'B':'P50003000','C':'P4b100000'}
+        self.rows={'bb110000':'P|bb110000|80|0|UmVsYXk|ccdd00123|0|',
+                   'ccdd0012':'P|ccdd0012|75|1|VGFyZ2V0||0|'}
         self.fail=set()
         self.sent=[]
         self.m=mesh.Mesh(self.ble,self.lan,self.send)
@@ -33,7 +34,8 @@ class Network:
     async def send(self,kind,peer,raw,hops):
         p=json.loads(raw)
         if p['k']=='probe':
-            result=self.rows[p['r'][-1]]
+            if (kind,p['r']) in self.fail:raise TimeoutError()
+            result=self.rows[p['r'].split('.')[-1]]
         else:
             self.sent.append((kind,p['r'],p['i']))
             if (kind,p['r']) in self.fail:raise TimeoutError()
@@ -44,16 +46,22 @@ class TestRouting(unittest.TestCase):
     def test_ties_and_battery(self):
         edges=[edge('A','B',2),edge('B','C',3),edge('A','C',5)]
         nodes={'B':{'battery':29},'C':{'battery':10}}
-        self.assertEqual(mesh.routes(edges,nodes,'C',smart=False)[0]['route'],'AC')
-        self.assertEqual(mesh.routes(edges,nodes,'C',mode='via')[0]['cost'],9)
+        self.assertEqual(mesh.routes(edges,nodes,'C',smart=False)[0]['route'],list('AC'))
+        self.assertEqual(mesh.routes(edges,nodes,'C',mode='via:B')[0]['cost'],9)
         self.assertEqual(mesh.routes(edges,nodes,'C',mode='direct')[0]['cost'],5)
         self.assertEqual([mesh.battery_penalty(n,True) for n in (None,30,29,15,14)],[0,0,4,4,9])
 
     def test_loop_free_and_pause(self):
         edges=[edge('A','B',1),edge('B','C',1),edge('C','B',1),edge('C','D',1)]
         self.assertEqual(mesh.breadth(edges,{}),list('BCD'))
-        self.assertEqual([p['route'] for p in mesh.routes(edges,{},'D')],['ABCD'])
+        self.assertEqual([p['route'] for p in mesh.routes(edges,{},'D')],[list('ABCD')])
         self.assertFalse(mesh.routes(edges,{'B':{'paused':True}},'D'))
+
+    def test_user_selected_relay(self):
+        edges=[edge('A','B',1),edge('B','D',8),edge('A','C',2),edge('C','D',2)]
+        self.assertEqual(mesh.routes(edges,{},'D','via:C')[0]['route'],list('ACD'))
+        self.assertEqual(mesh.routes(edges,{},'D','via:B')[0]['route'],list('ABD'))
+        self.assertEqual(mesh.routes(edges,{},'C','via:C'),[])
 
     def test_matching_receipt_only(self):
         _,proof=mesh.packet(PIN,MID,'ABC','msg','hello')
@@ -64,11 +72,11 @@ class TestRouting(unittest.TestCase):
         with self.assertRaises(mesh.LinkFailure):mesh.check_reply('01234567',proof,answer)
 
     def test_lan_discovery(self):
-        query='PEA3|'+mesh.tag(PIN)+'|ab00ab00ab00'
+        query='PEA5|'+mesh.tag(PIN)+'|ab00ab00ab00'
         ip='192.168.1.75'
-        prefix=query+'|C|'+ip
+        prefix=query+'|ccdd0012|'+ip
         raw=(prefix+'|'+mesh.mac(PIN,prefix)).encode()
-        self.assertEqual(mesh.lan_candidate(PIN,query,raw,ip),('C',ip))
+        self.assertEqual(mesh.lan_candidate(PIN,query,raw,ip),('ccdd0012',ip))
         self.assertIsNone(mesh.lan_candidate(PIN,query,raw,'192.168.1.12'))
         self.assertIsNone(mesh.lan_candidate(PIN,query+'1',raw,ip))
         self.assertIsNone(mesh.lan_candidate('98765432',query,raw,ip))
@@ -83,7 +91,7 @@ class TestRouting(unittest.TestCase):
                 edges=[edge('A','B',2),edge('B','C',3),edge('C','B',2),
                        edge('C','D',2),edge('A','C',direct),edge('A','C',1,'wifi')]
                 for dest in 'BCD':
-                    for mode in ('auto','via','ble','direct'):
+                    for mode in ('auto','wifi','via:B','via:C','via:D','via:E','ble','direct'):
                         for smart in (True,False):
                             checks.append([dict(nodes=nodes,edges=edges),dest,mode,smart])
                             expected.append(mesh.routes(edges,nodes,dest,mode,smart))
@@ -96,45 +104,46 @@ class TestMesh(unittest.IsolatedAsyncioTestCase):
         net=Network()
         r=await net.m.handle(SEND)
         self.assertTrue(r['results'][0]['ok'])
-        self.assertEqual(net.sent,[('ble','ABC',MID)])
-        net.rows['B']='P50003001'
+        self.assertEqual(net.sent,[('ble','A.bb110000.ccdd0012',MID)])
+        net.rows['bb110000']='P|bb110000|80|0|UmVsYXk|ccdd00123|1|'
         r=await net.m.handle(SCAN)
-        self.assertTrue(r['nodes']['B']['paused'])
-        self.assertFalse(r['nodes']['C']['online'])
-        self.assertIn('now paused',r['nodes']['C']['reason'])
-        self.assertTrue(r['nodes']['C']['lastSeen'])
+        self.assertTrue(r['nodes']['bb110000']['paused'])
+        self.assertFalse(r['nodes']['ccdd0012']['online'])
+        self.assertIn('now paused',r['nodes']['ccdd0012']['reason'])
+        self.assertTrue(r['nodes']['ccdd0012']['lastSeen'])
         net.local=[]
         r=await net.m.handle(dict(SCAN,pin='00000000'))
-        self.assertIsNone(r['nodes']['C']['lastSeen'])
+        self.assertNotIn('ccdd0012',r['nodes'])
 
     async def test_cheap_wifi_force_relay_and_battery(self):
         net=Network()
-        net.ips=[('C','192.168.1.10')]
-        net.local.append(('C','C',-72))
-        net.rows['B']='P0a003000'
+        net.ips=[('ccdd0012','192.168.1.10')]
+        net.local.append(('ccdd0012','ccdd0012',-72))
+        net.rows['bb110000']='P|bb110000|10|0|UmVsYXk|ccdd00123|0|'
         self.assertTrue((await net.m.handle(SEND))['results'][0]['ok'])
-        self.assertEqual(net.sent[-1],('wifi','AC',MID))
-        await net.m.handle(dict(SEND,mode='via'))
-        self.assertEqual(net.sent[-1],('ble','ABC',MID))
+        self.assertEqual(net.sent[-1],('wifi','A.ccdd0012',MID))
+        await net.m.handle(dict(SEND,mode='via:bb110000'))
+        self.assertEqual(net.sent[-1],('ble','A.bb110000.ccdd0012',MID))
         await net.m.handle(dict(SEND,mode='ble'))
-        self.assertEqual(net.sent[-1],('ble','AC',MID))
+        self.assertEqual(net.sent[-1],('ble','A.ccdd0012',MID))
         await net.m.handle(dict(SEND,mode='ble',smart=False))
-        self.assertEqual(net.sent[-1],('ble','ABC',MID))
+        self.assertEqual(net.sent[-1],('ble','A.bb110000.ccdd0012',MID))
 
     async def test_retry_keeps_id(self):
         net=Network()
-        net.ips=[('C','192.168.1.10')]
-        net.fail.add(('wifi','AC'))
+        net.ips=[('ccdd0012','192.168.1.10')]
+        await net.m.handle(SCAN)
+        net.fail.add(('wifi','A.ccdd0012'))
         r=(await net.m.handle(SEND))['results'][0]
         self.assertTrue(r['ok'])
-        self.assertEqual(net.sent,[('wifi','AC',MID),('ble','ABC',MID)])
+        self.assertEqual(net.sent,[('wifi','A.ccdd0012',MID),('ble','A.bb110000.ccdd0012',MID)])
         self.assertIn('timed out',r['attempts'][0]['error'])
 
     async def test_duplicate_ids_and_validation(self):
         net=Network()
-        net.local.append(('B','Other',-42))
+        net.local.append(('bb110000','Other',-42))
         r=await net.m.handle(SEND)
-        self.assertIn('Duplicate',r['nodes']['B']['reason'])
+        self.assertIn('Duplicate',r['nodes']['bb110000']['reason'])
         self.assertFalse(r['results'][0]['ok'])
         self.assertFalse(net.sent)
         for bad in [dict(pin=''),dict(dest='BC'),dict(ip='8.8.8.8'),dict(text='🌙'*61),dict(mode='unknown')]:
@@ -155,11 +164,68 @@ class TestMesh(unittest.IsolatedAsyncioTestCase):
         class Scanner:
             @staticmethod
             async def discover(**kw):
-                uuids=[mesh.PREFIX+mesh.tag(PIN)+'b030']
+                room=mesh.tag(PIN)
+                uuids=[mesh.PREFIX+room[:4]+'-'+room[4:]+'bb110000']
                 return {'local':('phone',SimpleNamespace(service_uuids=uuids,rssi=-42))}
         raw,_=mesh.packet(PIN,MID,'ABC','msg','پیغام')
         with patch.dict(sys.modules,bleak=SimpleNamespace(BleakClient=Client,BleakScanner=Scanner)):
-            self.assertEqual(await mesh.ble_discover(PIN),[('B','phone',-42)])
+            self.assertEqual(await mesh.ble_discover(PIN),[('bb110000','phone',-42)])
             self.assertEqual(await mesh.ble_discover('87654321'),[])
             self.assertEqual(await mesh.exchange('ble','phone',raw,2),'answer')
         self.assertEqual(b''.join(writes),raw)
+
+    async def test_transport_overrides_and_failed_bluetooth(self):
+        net=Network()
+        net.ips=[('ccdd0012','192.168.1.10')]
+        net.local.append(('ccdd0012','phone',-45))
+        net.fail.add(('ble','A.ccdd0012'))
+        snap=await net.m.handle(SCAN)
+        direct={e['type']:e for e in snap['edges'] if e['a']=='A' and e['b']=='ccdd0012'}
+        self.assertFalse(direct['ble']['on'])
+        self.assertIn('timed out',direct['ble']['reason'])
+        self.assertTrue(direct['wifi']['on'])
+        result=await net.m.handle(dict(SEND,prefs={'ccdd0012':'ble'}))
+        self.assertEqual(result['results'][0]['kinds'],['ble','ble'])
+        result=await net.m.handle(dict(SEND,prefs={'ccdd0012':'wifi'},mode='ble'))
+        self.assertFalse(result['results'][0]['ok'])
+
+    async def test_four_dual_radio_phones_and_no_duplicates(self):
+        net=Network()
+        ids=['a1234567','12345678','88224466','fff00000']
+        net.local=[(n,n,-50) for n in ids]
+        net.ips=[(n,'192.168.1.'+str(i+1)) for i,n in enumerate(ids)]
+        net.rows={n:'P|'+n+'|85|1|'+mesh.encode('Mobile '+str(i))+'||0|' for i,n in enumerate(ids)}
+        for radio in ('wifi','ble'):
+            r=await net.m.handle(dict(SEND,action='sos',prefs={i:radio for i in ids}))
+            self.assertEqual(len(r['nodes']),4)
+            self.assertEqual([m['kinds'] for m in r['results']],[[radio]]*4)
+        net.rows[ids[1]]=net.rows[ids[1]].replace(mesh.encode('Mobile 1'),mesh.encode('mobile 0'))
+        r=await net.m.handle(SCAN)
+        self.assertEqual(sum(n['online'] for n in r['nodes'].values()),3)
+        self.assertIn('duplicate name',' '.join(r['issues']))
+
+    async def test_duplicate_rename_keeps_original_owner(self):
+        net=Network()
+        net.local.append(('ccdd0012','phone',-44))
+        await net.m.handle(SCAN)
+        net.rows['bb110000']=net.rows['bb110000'].replace('UmVsYXk',mesh.encode('ＴＡＲＧＥＴ'))
+        for _ in range(2):
+            nodes=(await net.m.handle(SCAN))['nodes']
+            self.assertTrue(nodes['ccdd0012']['online'])
+            self.assertTrue(nodes['bb110000']['conflict'])
+        net.rows['bb110000']=net.rows['bb110000'].replace(mesh.encode('ＴＡＲＧＥＴ'),mesh.encode('My phone'))
+        self.assertTrue((await net.m.handle(SCAN))['nodes']['bb110000']['online'])
+        result=await net.m.handle(dict(SCAN,laptop='MY PHONE'))
+        self.assertTrue(result['nodes']['bb110000']['conflict'])
+
+    async def test_paged_bluetooth(self):
+        requests=[]
+        class Client:
+            def __init__(self,*a,**k):self.pages=[b'W',b'+'+b'a'*19,b'+'+b'b'*19,b'W']
+            async def __aenter__(self):return self
+            async def __aexit__(self,*a):pass
+            async def write_gatt_char(self,u,b,response):requests.append(b)
+            async def read_gatt_char(self,*a,**k):return self.pages.pop(0)
+        with patch.dict(sys.modules,bleak=SimpleNamespace(BleakClient=Client)):
+            self.assertEqual(await mesh.exchange('ble','phone',b'raw',1),'a'*19+'b'*19+'W')
+            self.assertEqual(requests,[b'raw',bytes([255,1]),bytes([255,2])])

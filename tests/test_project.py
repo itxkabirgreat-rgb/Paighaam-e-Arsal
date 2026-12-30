@@ -206,30 +206,30 @@ class DesktopTests(unittest.TestCase):
 
     def test_device_map_to_mesh(self):
         from desktop import mesh
-        async def ble(pin):return [('B','phone',-42)]
+        async def ble(pin):return [('11112222','phone',-42)]
         async def lan(pin,hint):return []
         async def radio(kind,peer,raw,hops):
             frame=json.loads(raw)
             self.assertEqual(kind,'ble')
-            self.assertEqual(frame['r'], 'AB' if hops==1 else 'ABC')
-            data='D' if frame['k']=='msg' else ('P50003000' if hops==1 else 'P4b100000')
+            self.assertEqual(frame['r'], 'A.11112222' if hops==1 else 'A.11112222.99998888')
+            data='D' if frame['k']=='msg' else ('P|11112222|80|0|UmVsYXk|999988883|0|' if hops==1 else 'P|99998888|75|1|VGFyZ2V0||0|')
             return data+mesh.mac('12345678',frame['s']+'|'+data)
         self.assertEqual(self.request('GET','/field.html')[0],200)
         self.assertEqual(self.request('POST','/api/mesh')[0],403)
         headers={"Host":run.HOST,"Origin":run.ORIGIN,"X-Session":run.TOKEN,"Content-Type":"application/json"}
         with patch.object(run,'MESH',mesh.Mesh(ble,lan,radio)):
             for action in ('scan','send'):
-                payload=dict(pin='12345678',action=action,dest='C',mode='via',id='1234567890abcdef',text='API test')
+                payload=dict(pin='12345678',action=action,dest='99998888',mode='via:11112222',id='1234567890abcdef',text='API test')
                 conn=http.client.HTTPConnection(*self.server.server_address,timeout=5)
                 conn.request("POST","/api/mesh",json.dumps(payload),headers)
                 reply=conn.getresponse()
                 result=json.loads(reply.read())
                 conn.close()
                 self.assertEqual(reply.status,200)
-                self.assertTrue(result['nodes']['C']['online'])
+                self.assertTrue(result['nodes']['99998888']['online'])
                 if action=='send':
                     self.assertTrue(result['results'][0]['ok'])
-                    self.assertEqual(result['results'][0]['route'],'ABC')
+                    self.assertEqual(result['results'][0]['route'],['A','11112222','99998888'])
 
     def test_invalid_request_blocked(self):
         self.assertEqual(self.request("POST","/api/send")[0],403)

@@ -14,20 +14,21 @@ private fun now()=SystemClock.elapsedRealtime()
 
 // A peripheral on the upstream link, a central on the downstream link.
 @SuppressLint("MissingPermission")
-class MeshRadio(private val context:Context,private val me:Char,private val pin:String,
-                private val battery:()->Int,private val log:(String)->Unit,
+class MeshRadio(private val context:Context,private val me:String,private val pin:String,
+                private val log:(String)->Unit,
                 private val process:(ByteArray,String)->String) {
     private val serviceId=UUID.fromString(MESH_SERVICE)
     private val dataId=UUID.fromString(MESH_WRITE)
     private val receiptId=UUID.fromString(MESH_READ)
     private val manager=context.getSystemService(BluetoothManager::class.java)
-    private val prefix=AD_PREFIX+roomTag(pin)
+    private val prefix=prefixFor(pin)
     private class Link {
         val buffer=ByteArrayOutputStream()
         @Volatile var reply="W"
+        @Volatile var page=0
         @Volatile var busy=false
     }
-    private data class Seen(val id:Char,val device:BluetoothDevice,val rssi:Int,val time:Long)
+    private data class Seen(val id:String,val device:BluetoothDevice,val rssi:Int,val time:Long)
     private val nearby=ConcurrentHashMap<String,Seen>()
     private val worker=Executors.newFixedThreadPool(2)
     private val slots=Semaphore(4)
@@ -44,28 +45,34 @@ class MeshRadio(private val context:Context,private val me:Char,private val pin:
         override fun onScanResult(callbackType:Int,result:ScanResult){
             if(closed)return
             val u=result.scanRecord?.serviceUuids?.firstOrNull{it.toString().startsWith(prefix)}?.toString()?:return
-            val id=u[32].uppercaseChar()
-            if(id in IDS && id!=me){
+            val id=u.takeLast(8)
+            if(peerPattern.matches(id) && id!=me){
                 val old=nearby.put(result.device.address,Seen(id,result.device,result.rssi,now()))
                 if(old==null)log("Found $id  ·  Bluetooth")
             }
         }
     }
-    private fun peers():Map<Char,List<Seen>> {
+    private fun peers():Map<String,List<Seen>> {
         val time=now()
         nearby.entries.forEach{if(time-it.value.time>14000 && nearby.remove(it.key,it.value))log("${it.value.id}  ·  no beacon for 14 s. Cause unknown.")}
         return nearby.values.groupBy{it.id}
     }
     fun isOn()=runCatching{manager?.adapter?.isEnabled==true}.getOrDefault(false)
     fun weights():String {
-        if(!isOn())return "0000"
-        val peers=peers()
-        return IDS.map{c->peers[c]?.singleOrNull()?.let{cost(it.rssi)}?:0}.joinToString("")
+        if(!isOn() || scanIssue.isNotEmpty())return ""
+        return peers().values.mapNotNull { it.singleOrNull() }.sortedByDescending{it.rssi}.take(24)
+            .joinToString(","){it.id+cost(it.rssi)}
     }
     fun describe():String {
         if(!isOn())return "Bluetooth off · enable and restart"
-        val rows=peers().map{(id,devices)->if(devices.size>1)"$id duplicate ID" else "$id  ${devices.first().rssi} dBm"}
-        return if(scanIssue.isNotEmpty())scanIssue else rows.joinToString("     ").ifEmpty{"No peer beacon yet"}
+        val found=peers()
+        return when {
+            scanIssue.isNotEmpty()->scanIssue
+            found.values.any{it.size>1}->"Duplicate Bluetooth ID. Restart both sessions and scan again."
+            found.isEmpty()->"Waiting for other Bluetooth phones"
+            found.size==1->"1 nearby Bluetooth phone"
+            else->found.size.toString()+" nearby Bluetooth phones"
+        }
     }
     private val links = ConcurrentHashMap<BluetoothDevice, Link>()
     @Volatile private var server: BluetoothGattServer? = null
@@ -75,22 +82,22 @@ class MeshRadio(private val context:Context,private val me:Char,private val pin:
     private val ad = object : AdvertiseCallback() {
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
             if (closed) runCatching { advertiser?.stopAdvertising(this) }
-            else {ready=true;log("Bluetooth ready  ·  advertising $me")}
+            else {ready=true;log("Bluetooth ready  ·  advertising")}
         }
         override fun onStartFailure(errorCode: Int) {
-            log("BLE advertising failed ($errorCode). Try another relay phone.")
+            scanIssue="Advertising failed ($errorCode). Restart Bluetooth or use Wi-Fi."; log(scanIssue)
         }
     }
 
     private val callbacks = object : BluetoothGattServerCallback() {
         override fun onServiceAdded(status: Int, service: BluetoothGattService) {
             if (closed) return
-            if (status != BluetoothGatt.GATT_SUCCESS) { log("Could not register BLE service"); return }
+            if (status != BluetoothGatt.GATT_SUCCESS) { scanIssue="Bluetooth service registration failed."; log(scanIssue); return }
             val settings = AdvertiseSettings.Builder().setConnectable(true)
                 .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY).build()
-            val data = AdvertiseData.Builder().addServiceUuid(ParcelUuid.fromString(advert(pin,me,battery()))).build()
+            val data = AdvertiseData.Builder().addServiceUuid(ParcelUuid.fromString(advert(pin,me))).build()
             try { advertiser?.startAdvertising(settings, data, ad) }
-            catch (_: Exception) { log("Advertising unavailable. Check Bluetooth and permissions.") }
+            catch (_: Exception) { scanIssue="Advertising unavailable. Check permissions.";log(scanIssue) }
         }
 
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
@@ -100,7 +107,8 @@ class MeshRadio(private val context:Context,private val me:Char,private val pin:
 
         override fun onCharacteristicReadRequest(device: BluetoothDevice, requestId: Int,
                                                  offset: Int, characteristic: BluetoothGattCharacteristic) {
-            val value = (links[device]?.reply ?: "W").toByteArray()
+            val link=links[device]
+            val value = (if(link==null)"W" else pageOf(link.reply,link.page)).toByteArray()
             val ok = characteristic.uuid == receiptId && offset in 0..value.size
             runCatching {
                 server?.sendResponse(device, requestId, if (ok) 0 else BluetoothGatt.GATT_INVALID_OFFSET,
@@ -118,6 +126,12 @@ class MeshRadio(private val context:Context,private val me:Char,private val pin:
                 require(characteristic.uuid == dataId && offset == 0 && !preparedWrite)
                 synchronized(link){
                     require(!link.busy && value.isNotEmpty() && link.buffer.size()+value.size<=MAX_FRAME)
+                    if(value.size==2 && value[0]==(-1).toByte()){
+                        require(link.buffer.size()==0)
+                        link.page=value[1].toInt() and 255
+                        return@synchronized
+                    }
+                    link.page=0
                     val end=value.indexOf(10.toByte())
                     require(end<0 || end==value.lastIndex)
                     link.reply="W"
@@ -128,9 +142,9 @@ class MeshRadio(private val context:Context,private val me:Char,private val pin:
                         require(slots.tryAcquire())
                         link.busy=true
                         worker.execute{
-                            try{link.reply=if(closed)"X" else process(bytes,"Bluetooth")}
-                            catch(_:Exception){link.reply="X"}
-                            finally{link.busy=false;slots.release()}
+                            val answer=try{if(closed)"X" else process(bytes,"Bluetooth")}catch(_:Exception){"X"}
+                            synchronized(link){link.busy=false;link.reply=answer}
+                            slots.release()
                         }
                     }
                 }
@@ -156,11 +170,11 @@ class MeshRadio(private val context:Context,private val me:Char,private val pin:
             BluetoothGattCharacteristic.PROPERTY_READ, BluetoothGattCharacteristic.PERMISSION_READ))
         check(gatt.addService(service)) { "Could not start GATT service" }
         scanner=adapter.bluetoothLeScanner?:error("BLE scanning unavailable")
-        val filter=ScanFilter.Builder().setServiceUuid(ParcelUuid.fromString(prefix+"0000"),
-            ParcelUuid.fromString("ffffffff-ffff-ffff-ffff-ffffffff0000")).build()
+        val filter=ScanFilter.Builder().setServiceUuid(ParcelUuid.fromString(prefix+"00000000"),
+            ParcelUuid.fromString("ffffffff-ffff-ffff-ffff-ffff00000000")).build()
         scanner?.startScan(listOf(filter),ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),scan)
     }
-    fun hop(to:Char,raw:ByteArray,hops:Int):String {
+    fun hop(to:String,raw:ByteArray,hops:Int):String {
         if(closed||!isOn())throw HopError('B')
         val list=peers()[to]?:throw HopError('N')
         val target=list.singleOrNull()?.device?:throw HopError('C')
@@ -168,7 +182,7 @@ class MeshRadio(private val context:Context,private val me:Char,private val pin:
         val events=LinkedBlockingQueue<String>()
         val callback=object:BluetoothGattCallback(){
             override fun onConnectionStateChange(g:BluetoothGatt,status:Int,newState:Int){
-                if(status!=0||newState==BluetoothProfile.STATE_DISCONNECTED)events.offer("!")
+                if(status!=0||newState==BluetoothProfile.STATE_DISCONNECTED){if(status!=0)log("Bluetooth connection error $status");events.offer("!")}
                 else if(newState==BluetoothProfile.STATE_CONNECTED)events.offer("+")
             }
             override fun onServicesDiscovered(g:BluetoothGatt,status:Int){events.offer(if(status==0)"S" else "!")}
@@ -204,11 +218,18 @@ class MeshRadio(private val context:Context,private val me:Char,private val pin:
                 if(!g.writeCharacteristic(tx))throw HopError('G')
                 waitFor("W",2700)
             }
+            val pages=StringBuilder()
+            var page=0
             while(!closed && now()<deadline){
                 if(!g.readCharacteristic(rx))throw HopError('G')
                 val answer=waitFor("=",2500)
-                if(answer!="W")return answer
-                Thread.sleep(200)
+                if(page==0 && answer=="W"){Thread.sleep(200);continue}
+                if(!answer.startsWith("+") || answer.length<20)return pages.append(answer).toString()
+                pages.append(answer.drop(1))
+                if(++page>60)throw HopError('R')
+                tx.value=byteArrayOf((-1).toByte(),page.toByte())
+                if(!g.writeCharacteristic(tx))throw HopError('G')
+                waitFor("W",2700)
             }
             throw HopError('T')
         } finally {

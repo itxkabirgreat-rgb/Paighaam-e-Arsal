@@ -23,12 +23,26 @@ class MeshActivity:Activity(){
     private lateinit var key:EditText
     private lateinit var status:TextView
     private lateinit var details:TextView
+    private lateinit var inbox:TextView
+    private lateinit var displayName:EditText
     private lateinit var events:TextView
     private lateinit var toggle:Button
     private lateinit var pause:Button
     private lateinit var legacy:Button
-    private lateinit var letters:List<Button>
-    private var me='C'
+    private lateinit var transports: List<Button>
+    private lateinit var compose:EditText
+    private lateinit var send:Button
+    private lateinit var messages:TextView
+    private lateinit var identity:TextView
+    private lateinit var instructions:TextView
+    private lateinit var newCode:Button
+    private lateinit var nameLabel:TextView
+    private lateinit var me:String
+    private var userName=""
+    private var mode=0
+    private var wantRadio=false
+    private var radioError=""
+    private var room=""
     @Volatile private var radio:MeshRadio?=null
     private var lan:MeshLan?=null
     private var router:MeshRouter?=null
@@ -71,39 +85,81 @@ class MeshActivity:Activity(){
             @Suppress("DEPRECATION")
             v.setPadding(i.systemWindowInsetLeft,i.systemWindowInsetTop,i.systemWindowInsetRight,i.systemWindowInsetBottom);i}
         setContentView(scroll)
-        label("PAIGHAAM-E-ARSAL     /     PHASE 2",13,accent).typeface=Typeface.DEFAULT_BOLD
-        label("Bluetooth mesh",29,white).typeface=Typeface.DEFAULT_BOLD
-        label("Choose a different letter on each phone. Copy C’s eight digits onto B and the laptop. Keep this screen open.")
+        val prefs=getPreferences(MODE_PRIVATE)
+        me=prefs.getString("identity",null)?.takeIf{peerPattern.matches(it)} ?: UUID.randomUUID().toString().take(8)
+        prefs.edit().putString("identity",me).apply()
+        label("PAIGHAAM-E-ARSAL",14,accent).typeface=Typeface.DEFAULT_BOLD
+        identity=label("Join a room",28,white).apply{typeface=Typeface.DEFAULT_BOLD}
+        instructions=label("Give each device a unique name. Enter the same room code on each phone and the laptop.")
+        nameLabel=label("DEVICE NAME",12,accent)
+        displayName=field("Your device name")
+        displayName.inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        displayName.filters=arrayOf(android.text.InputFilter.LengthFilter(24))
+        displayName.setText(prefs.getString("name","").orEmpty().take(24).ifBlank{Build.MODEL.take(17)+" "+me.takeLast(4)})
+        label("CONNECTION",12,accent)
         val row=add(LinearLayout(this))
-        letters=IDS.map{letter->button(letter.toString()).apply{
-            row.addView(this,LinearLayout.LayoutParams(0,dp(48),1f).apply{marginEnd=dp(6)})
-            setOnClickListener{me=letter;update()}
-        }}
-        label("ROOM CODE   /   8 DIGITS",12,accent)
+        transports=listOf("Automatic","Bluetooth","Wi-Fi").mapIndexed{i,title->
+            button(title).apply {
+                textSize=14f;setPadding(0,0,0,0)
+                row.addView(this,LinearLayout.LayoutParams(0,dp(48),1f).apply{marginEnd=dp(4)})
+                setOnClickListener{mode=i;update()}
+            }
+        }
+        label("ROOM CODE",12,accent)
         code=field("Eight digits")
-        code.setText((SecureRandom().nextInt(90000000)+10000000).toString())
+        code.filters=arrayOf(android.text.InputFilter.LengthFilter(8))
+        newCode=add(button("Generate a room code")).apply{setOnClickListener{
+            code.setText((SecureRandom().nextInt(90000000)+10000000).toString())
+        }}
+        newCode.performClick()
         key=field("Optional text key · leave blank for demo",true)
-        toggle=add(button("Start mesh")).apply{setOnClickListener{if(router==null)start() else stop("Session stopped here")}}
+        toggle=add(button("Join room")).apply{setOnClickListener{if(router==null)start() else stop("Left the room")}}
+        status=label("Ready to join",17,white)
+        details=label("Keep this screen open while connected.",14)
+        messages=label("MESSAGES",12,accent)
+        inbox=label("Messages from your laptop will appear here.",16,white).apply{
+            background=shape(Color.rgb(37,38,83),base)
+            setPadding(dp(16),dp(16),dp(16),dp(16))
+            setTextIsSelectable(true)
+        }
+        compose=field("Write a message to the laptop")
+        compose.inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        compose.setSingleLine(false);compose.maxLines=4
+        send=add(button("Send to laptop")).apply{
+            background=shape(violet,Color.rgb(56,99,206))
+            setOnClickListener {
+                val session=router ?: return@setOnClickListener
+                val body=compose.text.toString().trim()
+                try{
+                    session.queue(body)
+                    appendMessage("You · queued for next scan",body)
+                    compose.text.clear()
+                    summary()
+                }catch(e:Exception){compose.error=e.message}
+            }
+        }
         pause=add(button("Pause this phone")).apply{setOnClickListener{
             router?.let{it.paused=!it.paused;log(if(it.paused)"Paused by user" else "Resumed by user");update();summary()}
         }}
-        status=label("Ready to start",19,white)
-        details=label("Wi-Fi is optional. Bluetooth must be on.")
-        label("SESSION LOG   /   NEWEST FIRST",12,accent)
-        events=label("Use sample messages. Keep the room code private.",14,white)
+        label("SESSION LOG",12,accent)
+        events=label("Keep your room code private.",14,white)
         events.background=shape(base,Color.rgb(15,20,39));events.setPadding(dp(15),dp(15),dp(15),dp(15))
         legacy=add(button("Open original relay tools")).apply{setOnClickListener{startActivity(Intent(this@MeshActivity,MainActivity::class.java))}}
         update()
     }
+    private fun appendMessage(by:String,body:String) {
+        inbox.text=(clock.format(Date())+"  ·  "+by+"\n"+body+"\n\n"+inbox.text).take(6000)
+    }
     private fun update(){
         val active=router!=null
-        letters.forEachIndexed{i,b->b.isEnabled=!active;b.background=if(IDS[i]==me)shape(violet,Color.rgb(63,92,213)) else shape(base,base)}
-        code.isEnabled=!active;key.isEnabled=!active
-        toggle.text=if(active)"Stop mesh" else "Start mesh as $me"
+        transports.forEachIndexed{i,b->b.isEnabled=!active;b.background=if(i==mode)shape(violet,Color.rgb(63,92,213)) else shape(base,base)}
+        listOf(displayName,nameLabel,key,newCode,instructions,legacy).forEach{it.visibility=if(active)View.GONE else View.VISIBLE}
+        listOf(pause,messages,inbox,compose,send).forEach{it.visibility=if(active)View.VISIBLE else View.GONE}
+        identity.text=if(active)userName else "Join a room"
+        code.isEnabled=!active
+        toggle.text=if(active)"Leave room" else "Join room"
         toggle.background=if(active)shape(base,base) else shape(violet,Color.rgb(66,104,219))
-        pause.visibility=if(active)View.VISIBLE else View.GONE
         pause.text=if(router?.paused==true)"Resume this phone" else "Pause this phone"
-        legacy.visibility=if(active)View.GONE else View.VISIBLE
         if(active)window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -124,57 +180,98 @@ class MeshActivity:Activity(){
         super.onRequestPermissionsResult(requestCode,permissions,results)
         if(requestCode==10 && router==null){
             if(results.isNotEmpty()&&results.all{it==PackageManager.PERMISSION_GRANTED})start()
-            else log("Permission denied. Allow nearby device access or location on older Android.")
+            else if(mode==0)start(allowBluetooth=false)
+            else {
+                status.text="Bluetooth permission denied"
+                details.text="Allow Nearby devices or Location on older Android, or choose Wi-Fi."
+                log(details.text.toString())
+            }
         }
     }
-    private fun start(){
+    private fun start(allowBluetooth:Boolean=true){
         val pin=code.text.toString().trim()
+        val chosen=displayName.text.toString().trim()
+        if(chosen.isEmpty() || chosen.any{it.isISOControl()}){
+            displayName.error="Enter a device name";return
+        }
         val secret=key.text.toString().trim()
         if(!pin.matches(Regex("[0-9]{8}"))){code.error="Enter eight digits";return}
         if(secret.isNotEmpty()&&!secret.matches(Regex("[0-9a-fA-F]{32}"))){key.error="Enter 32 hex digits or leave blank";return}
-        if(permissions().any{checkSelfPermission(it)!=PackageManager.PERMISSION_GRANTED}){
+        if(allowBluetooth && mode!=2 && permissions().any{checkSelfPermission(it)!=PackageManager.PERMISSION_GRANTED}){
             requestPermissions(permissions(),10);return
         }
+        userName=chosen
+        getPreferences(MODE_PRIVATE).edit().putString("name",userName).apply()
+        if(room!=pin){room=pin;inbox.text="";compose.text.clear();events.text=""}
+        inbox.hint="Waiting for your first message"
+        wantRadio=allowBluetooth && mode!=2
+        radioError=if(allowBluetooth)"" else "Bluetooth permission denied. Using Wi-Fi only."
         val token=++version
         fun report(s:String)=runOnUiThread{if(version==token)log(s)}
         try{
-            lateinit var ble:MeshRadio
+            val localName=userName
             val session=MeshRouter(me,pin,secret,{
-                val flags=(if(ip.isEmpty())0 else 1)+(if(ble.isOn())0 else 2)+(if(ble.scanIssue.isEmpty())0 else 4)
-                battery().toString(16).padStart(2,'0')+flags+ble.weights()
-            },{to,packet,hops->ble.hop(to,packet,hops)},::report)
-            ble=MeshRadio(this,me,pin,::battery,::report,session::process)
-            router=session;radio=ble;ble.start()
-            update();log("Started $me  ·  waiting for nearby phones")
+                val ble=radio
+                val flags=(if(ip.isEmpty())0 else 1)+(if(ble?.isOn()==true)0 else 2)+
+                    (if(radioError.isEmpty() && ble?.scanIssue.isNullOrEmpty())0 else 4)+(if(!wantRadio)8 else 0)
+                listOf(battery().toString(),flags.toString(),encoded(localName),ble?.weights().orEmpty()).joinToString("|")
+            },{to,packet,hops->radio?.hop(to,packet,hops)?:throw HopError('B')},{entry->
+                report(entry)
+                if(entry.startsWith("Laptop received reply"))runOnUiThread{if(version==token)appendMessage("Receipt",entry)}
+            },{text,path,ref->runOnUiThread {
+                if(version==token){
+                    appendMessage("$path  ·  $ref",text)
+                    Toast.makeText(this,"Message received from "+path.substringBefore(" → "),Toast.LENGTH_SHORT).show()
+                }
+            }})
+            router=session
+            if(wantRadio)try {
+                val ble=MeshRadio(this,me,pin,::report,session::process)
+                radio=ble;ble.start()
+            }catch(e:Exception){
+                radio?.stop();radio=null
+                radioError=e.message?:"Cannot start Bluetooth"
+                if(mode==1)throw e
+                log(radioError+" · Looking for Wi-Fi.")
+            }
+            update();log("Joined as $userName · waiting for laptop scan")
             handler.post(object:Runnable{
                 override fun run(){
                     if(token!=version)return
-                    val next=runCatching{wifi()}.getOrDefault("")
+                    val next=if(mode==1)"" else runCatching{wifi()}.getOrDefault("")
                     if(lastNet!=next){
                         lan?.stop();lan=null;ip="";lastNet=next
-                        if(next.isEmpty())log("No private Wi-Fi link. Bluetooth can still deliver.")
+                        if(next.isEmpty())log(if(mode==1)"Bluetooth only" else "Waiting for a private Wi-Fi network.")
                         else try{
                             lan=MeshLan(next,me,pin,::report,session::process)
                             lan?.start();ip=next
                         }catch(_:Exception){lan?.stop();lan=null;log("LAN unavailable. Check port 43619 and restart.")}
                     }
-                    if(lastRadio && !ble.isOn())log("Bluetooth switched off here. Turn it back on and restart the mesh.")
-                    lastRadio=ble.isOn()
+                    if(lastRadio && radio?.isOn()==false)log("Bluetooth switched off here. Turn it back on and restart the mesh.")
+                    lastRadio=radio?.isOn()==true
                     summary();handler.postDelayed(this,2200)
                 }
             })
         }catch(e:Exception){stop(e.message?:"Cannot start Bluetooth")}
     }
     private fun summary(){
-        val ble=radio?:return
+        val session=router?:return
+        val ble=radio
         val state=when{
-            router?.paused==true->"Paused here"
-            !ble.isOn()->"Bluetooth off"
-            !ble.ready->"Waiting for advertising"
-            else->"Listening"
+            session.collision->"Name already exists. Leave the room and rename this phone."
+            session.paused->"Paused on this phone"
+            !wantRadio && ip.isEmpty()->"Join a private Wi-Fi network"
+            ble?.ready==true && ble.isOn() && ip.isNotEmpty()->"Listening on Bluetooth and Wi-Fi"
+            ip.isNotEmpty()->"Listening on Wi-Fi"
+            ble?.isOn()!=true->"Bluetooth unavailable"
+            !ble.ready->"Waiting for Bluetooth advertising"
+            else->"Listening on Bluetooth"
         }
-        status.text="$me   /   $state   ·   "+battery().let{if(it>100)"Battery unknown" else "$it%"}
-        details.text=ble.describe()+"\n"+if(ip.isEmpty())"Wi-Fi unavailable · Bluetooth only" else "Wi-Fi  ·  $ip"
+        status.text=state
+        details.text=listOfNotNull(ble?.describe(),radioError.ifEmpty{null},if(ip.isEmpty())null else "Wi-Fi  ·  $ip",
+            "Keep this screen open. The laptop collects replies on Scan.").joinToString("\n")
+        send.isEnabled=!session.paused && !session.waiting() && !session.collision
+        send.text=if(session.waiting())"Queued · scan on the laptop" else "Send to "+session.laptop
     }
     private fun stop(reason:String){
         ++version;lastNet=null;lastRadio=true;ip=""
@@ -182,7 +279,7 @@ class MeshActivity:Activity(){
         status.text="Stopped";details.text=reason;update();log(reason)
     }
     override fun onStop(){
-        if(router!=null)stop("App left the foreground. Tap Start mesh to resume.")
+        if(router!=null)stop("App left the foreground. Tap Join room to resume.")
         super.onStop()
     }
 }

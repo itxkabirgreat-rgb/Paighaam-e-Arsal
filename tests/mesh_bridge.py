@@ -12,29 +12,37 @@ async def verify():
         p.stdin.write(b)
         await p.stdin.drain()
         return (await p.stdout.readline()).decode().strip()
-    async def ble(pin):return [('B','B',-45)]
+    async def ble(pin):return [('00000001','00000001',-45)]
     async def lan(pin,hint):return []
     async def exchange(proto,peer,data,hops):
         return await line(peer.encode()+data)
     try:
-        assert (await p.stdout.readline()).decode().strip()==PREFIX+tag("12345678")+"c070"
+        ids=[f'{i:08d}' for i in range(1,7)]
+        room=tag('12345678')
+        assert (await p.stdout.readline()).decode().strip()==PREFIX+room[:4]+'-'+room[4:]+ids[0]
         m=Mesh(ble,lan,exchange)
-        args=dict(pin="12345678",action="scan")
+        args=dict(pin="12345678",action="scan",laptop='My PC')
         snap=await m.handle(args)
-        assert all(v['online'] for v in snap['nodes'].values()),snap
-        args.update(action="send",id="0000000000000001",text="پیغام from A",dest="C",mode="via")
+        assert len(snap['nodes'])==6 and all(v['online'] for v in snap['nodes'].values()),snap
+        args.update(action="send",id="0000000000000001",text="پیغام from laptop",dest=ids[1],mode="via:"+ids[0])
         for _ in range(2):
             resp=(await m.handle(args))['results'][0]
-            assert resp['ok'] and resp['route']=='ABC',resp
-        assert (await line(b'history\n')).count('پیغام')==1
+            assert resp['ok'] and resp['route']==['A']+ids[:2],resp
+        history=await line(b'history\n')
+        assert history.count('پیغام')==1 and 'My PC → Phone 1 → Phone 2' in history,history
         args.update(action="sos",id="0000000000000002",text="SOS · Drill")
         result=(await m.handle(args))['results']
-        assert [r['route'] for r in result if r['ok']]==['AB','ABC','ABCD','ABCDE'],result
-        assert (await line(b'history\n')).count('SOS')==4
+        assert [r['route'] for r in result if r['ok']]==[['A']+ids[:n] for n in range(1,7)],result
+        assert (await line(b'history\n')).count('SOS')==6
+        mid=await line(b'reply\n')
+        received=(await m.handle(dict(args,action='scan')))['incoming']
+        assert received==[dict(id=mid,text='Received · شکریہ',source=ids[-1],route=ids[::-1]+['A'])],received
+        assert not (await m.handle(dict(args,action='scan',acks={ids[-1]:mid})))['incoming']
+        assert await line(b'waiting\n')=='false'
         assert await line(b'pause\n')=='paused'
         snap=await m.handle(dict(args,action="scan"))
-        assert snap['nodes']['B']['paused'] and not snap['nodes']['C']['online']
-        print('PASS · Kotlin/desktop discovery, 2–4 hops, Urdu, duplicate suppression, SOS and manual pause')
+        assert snap['nodes'][ids[0]]['paused'] and not snap['nodes'][ids[1]]['online']
+        print('PASS · Kotlin/desktop discovery, 6 hops, phone replies, Urdu, duplicate suppression, SOS and manual pause')
     finally:
         p.stdin.close()
         await p.wait()

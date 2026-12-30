@@ -5,9 +5,9 @@ package edu.paighaam
 fun main(args:Array<String>){
     val pin=args[1]
     val messages=mutableListOf<String>()
-    val c=MeshRouter('C',pin,"",{"4b10000"},{_,_,_->error("unexpected relay")},
-        {if(it.startsWith("Delivered"))messages.add(it)})
-    val server=MeshLan(args[0],'C',pin,{},c::process)
+    val c=MeshRouter("abcde123",pin,"",{"75|1|"+encoded("Guest")+"|"},{_,_,_->error("unexpected relay")},
+        {},{text,_,_->messages.add(text)})
+    val server=MeshLan(args[0],"abcde123",pin,{},c::process)
     try {
         server.start()
         println("ready")

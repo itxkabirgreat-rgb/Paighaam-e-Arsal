@@ -12,7 +12,7 @@ const MeshArt=(()=>{
   ['#4de4fc','#237efc','#12306e','#bff9ff'],
   ['#8af3b7','#0aab77','#034b57','#c6ffdb']
  ];
- function illustration(type,key,tint,reverse=false){
+ function illustration(type,key,tint,reverse=false,transport="wifi"){
   const [c,b,d,l]=palette[tint],id='ma'+key,url=t=>'url(#'+id+t+')';
   const linear=(t,colors,extra='x1="0" x2=".75" y1="0" y2="1"')=>'<linearGradient id="'+id+t+'" '+extra+'>'+colors.map((color,i)=>'<stop offset="'+i/(colors.length-1)+'" stop-color="'+color+'"/>').join('')+'</linearGradient>';
   const rect=(x,y,w,h,r,fill,props='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" ${props}/>`;
@@ -31,13 +31,18 @@ const MeshArt=(()=>{
    `<path d="M15 84Q26 74 57 74M84 98Q102 95 106 89" stroke="${l}" fill="none" stroke-width="1.7" stroke-linecap="round"/>`;
   const wifi=(x,y,s)=>`<g transform="translate(${x} ${y}) scale(${s})" stroke="#fcffff" stroke-linecap="round" stroke-width="2.7" fill="none">
     <path d="M-12 -5Q0 -15 12 -5M-8 -1Q0 -8 8 -1M-4 3Q0 -.4 4 3"/><circle cy="7" r="1.8" fill="white" stroke="none"/></g>`;
+  function signal(x,y,scale){
+   if(transport==='wifi')return wifi(x,y,scale);
+   const marks={ble:'M-7 -6L6 5L0 10V-10L6 -5L-7 6',off:'M-6 -6L6 6M-6 6L6 -6',idle:'M-7 0H7'};
+   return '<g transform="translate('+x+' '+y+') scale('+scale+')" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="'+marks[transport]+'"/></g>';
+  }
   function display(w,h,phone=false){
    return rect(-2,-2,w+4,h+4,phone?6:3,url('body'),'stroke="'+l+'" stroke-width="1"')+
    rect(-1,-1,w+2,h+2,phone?5:2,'#0a1028')+rect(1,1,w-2,h-2,phone?4:1,url('glass'))+
    `<svg x="1" y="1" width="${w-2}" height="${h-2}" viewBox="0 0 80 50" preserveAspectRatio="none"><path fill="${c}" opacity=".35" d="M0 34Q47 41 80 3V0H0Z"/>
     <path d="M0 48C20 18 55 50 80 4V50H0" fill="${d}" opacity=".67"/><path d="M1 45C36 32 53 57 80 24L80 50H1Z" fill="${c}" opacity=".65"/>
     <path d="M0 38Q61 55 80 12" stroke="${l}" stroke-width="1.6" opacity=".8" fill="none"/><path d="M0 0H50L2 33Z" fill="white" opacity=".09"/><path class="screenGlint" d="M-5 -1H17L-11 51H-33Z" fill="white" opacity=".22"/></svg>`+
-   (phone?rect(w/2-4,1.5,8,2,1,'#101327')+rect(w/2-5,h-3,10,.9,1,'#ffffffcc'):'')+wifi(w/2,h/2,phone?.69:.88);
+   (phone?rect(w/2-4,1.5,8,2,1,'#101327')+rect(w/2-5,h-3,10,.9,1,'#ffffffcc'):'')+signal(w/2,h/2,phone?.69:.88);
   }
   let device='';
   if(type==='Laptop'){
