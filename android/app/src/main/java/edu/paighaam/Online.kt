@@ -61,6 +61,7 @@ fun syncHTTP(url:String,payload:JSONObject):JSONObject{
 class Online(pin:String,key:String,private val me:String,private val name:String,
              private val exchange:(JSONObject)->JSONObject={syncHTTP(RELAY,it)}){
     private val box=Envelope(pin,key)
+    var peerKind:(String,Boolean)->Unit={_,_->}
     private val receipts=linkedMapOf<String,JSONObject>()
     private fun packet(target:String,mid:String,kind:String,data:JSONObject)=JSONObject()
         .put("target",target).put("id",mid).put("kind",kind)
@@ -83,8 +84,10 @@ class Online(pin:String,key:String,private val me:String,private val name:String
             val row=online.getJSONObject(i)
             val id=row.getString("device")
             require(peerPattern.matches(id) && id!=me)
-            val n=box.open("$id|profile",row.getString("box")).getString("name")
+            val profileData=box.open("$id|profile",row.getString("box"))
+            val n=profileData.getString("name")
             require(n.length in 1..24 && n.none(Char::isISOControl))
+            peerKind(id,profileData.optString("type")=="laptop")
             peers[id]=n
         }
         for(i in 0 until incoming.length())runCatching{

@@ -41,6 +41,22 @@ class Mailbox(initial:String,private val commit:(String)->Boolean){
         save(replace("out",keep.map{it.json()}))
         return true
     }
+    @Synchronized fun assignLegacy(updated:Draft){
+        val current=queued()
+        check(current.any{it.mid==updated.mid && it.to=="A" && it.wire==updated.wire})
+        require(peerPattern.matches(updated.to))
+        save(replace("out",current.map{(if(it.mid==updated.mid)updated else it).json()}))
+    }
+    @Synchronized fun finish(mid:String,target:String,path:String,at:Long):Draft?{
+        val d=queued().find{it.mid==mid && it.to==target}?:return null
+        val record=d.json().put("path",path).put("at",at)
+        val next=replace("out",list("out").filterNot{it.getString("mid")==mid})
+        val rows=JSONArray()
+        (list("sent")+record).takeLast(60).forEach{rows.put(it)}
+        save(next.put("sent",rows))
+        return d
+    }
+    @Synchronized fun sent()=list("sent")
     @Synchronized fun accept(mid:String,wire:String,path:String):Boolean{
         val past=list("in")
         if(past.any{it.getString("mid")==mid})return false

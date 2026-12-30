@@ -46,8 +46,24 @@ async def verify():
         assert 'mixed route' in await line(b'history\n')
         assert await line(ids[0].encode()+raw.replace(b'"bw"',b'"bb"'))=='X'
         assert await line(b'waiting\n')=='false'
+        intended='f0001234'
+        mid=await line(b'targeted\n')
+        wrong=await m.handle(dict(args,action='scan',desk='ff001234'))
+        assert not wrong['incoming']
+        q=dict(args,action='scan',desk=intended)
+        right=await m.handle(q)
+        assert right['incoming'][0]['id']==mid
+        assert right['incoming'][0]['kinds']==['ble']*6
+        assert right['nodes'][ids[-1]]['wifiDbm']==-51 and right['nodes'][ids[-1]]['hotspot']
+        assert await line(b'desktops\n')=='2'
+        raw,_=packet(q['pin'],'1122334455667788',['A',ids[0]],'probe','',['PC','P'],['ble'],intended)
+        assert await line(ids[0].encode()+raw.replace(intended.encode(),b'eeee0000'))=='X'
+        ack=await m.handle(dict(q,action='ack',acks={ids[-1]:mid}))
+        assert ack['confirmed']==[ids[-1]]
+        path=await line(b'receipt\n')
+        assert 'Phone 6 → Phone 5' in path and 'My PC' in path and path.count('Bluetooth')==6,path
         assert await line(b'pause\n')=='paused'
-        snap=await m.handle(dict(args,action="scan"))
+        snap=await m.handle(q)
         assert snap['nodes'][ids[0]]['paused'] and not snap['nodes'][ids[1]]['online']
         print('PASS · Kotlin/desktop discovery, 6 hops, phone replies, Urdu, duplicate suppression, SOS and manual pause')
     finally:

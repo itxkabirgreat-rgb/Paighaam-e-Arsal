@@ -22,6 +22,10 @@ class PhoneGraph(private val me:String,private val clock:()->Long={System.curren
         if(id!=me && rows.size>=48 && id !in rows)return
         rows[id]=Row(clock()+55000,contacts(links),when{battery<15->9;battery<30->4;else->0},paused)
     }
+    @Synchronized fun links():Map<String,List<Contact>>{
+        val time=clock()
+        return rows.filterValues{it.expires>=time && !it.paused}.mapValues{it.value.peers}
+    }
     @Synchronized fun routes(target:String="",choice:String="Automatic",limit:Int=3):List<HopPath>{
         val now=clock()
         rows.keys.filter{rows.getValue(it).expires<now}.forEach{rows.remove(it)}
@@ -59,7 +63,7 @@ class PhoneGraph(private val me:String,private val clock:()->Long={System.curren
 }
 
 fun randomId()=UUID.randomUUID().toString().replace("-","").take(16)
-data class Report(val name:String,val battery:Int,val weights:String,val paused:Boolean)
+data class Report(val name:String,val battery:Int,val weights:String,val paused:Boolean,val signal:String="-")
 class PhoneRoutes(private val pin:String,private val me:String,private val title:String,
                   private val names:(String)->String,
                   private val hop:(String,Boolean,ByteArray,Int)->String){
@@ -74,14 +78,16 @@ class PhoneRoutes(private val pin:String,private val me:String,private val title
         val packet=MeshPacket.parse(raw,pin)
         val response=hop(path.nodes[1],h.first()=='w',raw,h.length)
         require(packet.checked(pin,response)){"Missing or incorrect receipt"}
-        return response.dropLast(11)
+        val reply=response.dropLast(11)
+        if(reply.matches(Regex("F[a-f0-9]{8}[A-Z]")) && reply.last()!='P')throw HopError(reply.last())
+        return reply
     }
     fun query(path:HopPath):Report{
         val a=exchange(path,"directory",randomId(),"").split('|')
-        require(a.size==5 && a[0]=="N")
+        require(a.size in 5..6 && a[0]=="N")
         val name=decoded(a[1])
         require(name.length in 1..24 && name.none(Char::isISOControl))
-        return Report(name,a[2].toInt(),a[3],a[4]=="1")
+        return Report(name,a[2].toInt(),a[3],a[4]=="1",a.getOrElse(5){"-"})
     }
     fun deliver(path:HopPath,id:String,text:String):Boolean=exchange(path,"peer",id,text)=="D"
 }

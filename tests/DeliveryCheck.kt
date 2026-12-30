@@ -18,6 +18,7 @@ fun main(){
             {target,raw,_->routers.getValue(target).process(raw,"Bluetooth")},{},
             {text,path,_->shown.add("$text $path")}).apply{
                 localName=name
+                reading={"h,-62"}
                 saveReceived=inbox::accept
                 wifiForward={target,raw,_->routers.getValue(target).process(raw,"Wi-Fi")}
             }
@@ -28,7 +29,7 @@ fun main(){
     }
     graph.record(a,b+"3")
     val report=engine.query(graph.routes(b).first())
-    check(report.name=="Middle")
+    check(report.name=="Middle" && report.signal=="h,-62")
     graph.record(b,report.weights,report.battery,report.paused)
     check(graph.routes(c).single().radios=="bw")
     check(graph.routes(c,"Wi-Fi").isEmpty() && graph.routes(c,"Bluetooth").isEmpty())

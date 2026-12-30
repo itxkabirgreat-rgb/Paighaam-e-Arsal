@@ -38,7 +38,7 @@ fun pageOf(reply:String, page:Int):String {
     return if(reply.length-start>20)"+"+reply.substring(start,start+19) else reply.substring(start)
 }
 data class MeshPacket(val id:String, val route:List<String>, val kind:String, val text:String,
-                      val proof:String, val labels:List<String>, val radios:String="") {
+                      val proof:String, val labels:List<String>, val radios:String="",val desk:String="") {
     fun ack(pin:String, status:String) = status + mac(pin,"$proof|$status")
     fun checked(pin:String, wire:String):Boolean =
         wire.length in 12..1024 && same(wire,ack(pin,wire.dropLast(11)))
@@ -56,7 +56,9 @@ data class MeshPacket(val id:String, val route:List<String>, val kind:String, va
             val radios=j.optString("h","")
             val material=if(radios.isEmpty())"$id|$r|$kind|$labels|$text"
                 else "links|$radios|$id|$r|$kind|$labels|$text"
-            require(same(mac(pin,material),proof))
+            val desk=j.optString("d","")
+            if(desk.isNotEmpty())require(peerPattern.matches(desk) && r.startsWith("A.") && radios.isNotEmpty())
+            require(same(mac(pin,if(desk.isEmpty())material else "desk|$desk|$material"),proof))
             val path=r.split('.')
             require(path.size in 2..9 && path.distinct().size==path.size)
             val direct=kind=="hello" || kind=="peer" || kind=="directory"
@@ -74,7 +76,7 @@ data class MeshPacket(val id:String, val route:List<String>, val kind:String, va
             })
             val names=labels.split('.').map { decoded(it) }
             require(names.size==path.size && names.all { it.length in 1..48 && it.none(Char::isISOControl) })
-            return MeshPacket(id,path,kind,text,proof,names,radios)
+            return MeshPacket(id,path,kind,text,proof,names,radios,desk)
         }
     }
 }
@@ -94,6 +96,15 @@ class MeshRouter(val id:String,private val pin:String,private val key:String,
     @Volatile var collision=false
     @Volatile var laptop="Laptop"
     @Volatile private var pending:Pair<String,String>?=null
+    var seenDesktop:(MeshPacket)->Unit={}
+    var pickup:(String)->Draft?={null}
+    var confirmPickup:(String,String,String)->Unit={_,_,_->}
+    private val collected=java.util.concurrent.ConcurrentHashMap<String,String>()
+    private fun transport(p:MeshPacket,via:String,reverse:Boolean=false):String{
+        val list=if(p.radios.isEmpty())listOf(via)+List(p.route.size-2){"Bluetooth"}
+                 else p.radios.map{if(it=='w')"Wi-Fi" else "Bluetooth"}
+        return (if(reverse)list.reversed() else list).joinToString(" → ")
+    }
     var onAck:(String)->Unit={}
     var saveReceived:(String,String,String)->Boolean={_,_,_->true}
     private val deliveryText=ThreadLocal<String>()
@@ -189,6 +200,18 @@ class MeshRouter(val id:String,private val pin:String,private val key:String,
         }
         return "P|"+id+"|"+status()+"|"+(if(paused)"1" else "0")+"|"+pending?.first.orEmpty()
     }
+    private fun desktopReport(p:MeshPacket):String {
+        val computer=p.desk
+        if(p.text.isNotEmpty()){
+            val key=computer+"|"+p.text
+            confirmPickup(computer,p.text,collected[key]?:("$localName → "+p.labels.first()+" · Local laptop pickup"))
+            collected.remove(key)
+        }
+        val d=pickup(computer)
+        val request=when(d?.via){"Bluetooth"->"~b";"Wi-Fi"->"~w";else->""}
+        return "P|"+id+"|"+status()+"|"+(if(paused)"1" else "0")+"|"+(d?.mid?:"")+request+"|"+reading()
+    }
+    var reading:()->String={"-"}
     fun process(raw:ByteArray,via:String):String {
         val p=try { MeshPacket.parse(raw,pin) } catch (_:Exception){ return "X" }
         fun reply(s:String)=p.ack(pin,s)
@@ -217,9 +240,12 @@ class MeshRouter(val id:String,private val pin:String,private val key:String,
             if(collision)return error('C')
             if(p.kind=="directory" && pos==p.route.lastIndex){
                 val fields=status().split('|')
-                return reply("N|"+encoded(localName)+"|"+fields[0]+"|"+fields[3]+"|"+if(paused)"1" else "0")
+                val level=reading()
+                return reply("N|"+encoded(localName)+"|"+fields[0]+"|"+fields[3]+"|"+(if(paused)"1" else "0")+
+                    (if(level=="-")"" else "|"+level))
             }
         }else{
+            if(p.desk.isNotEmpty() && pos==p.route.lastIndex && p.route.last()!="*")seenDesktop(p)
             laptop=p.labels.first()
             lastLaptop=System.currentTimeMillis()
             viaLaptop=if(pos==1)via else "Via "+p.labels[pos-1]
@@ -231,15 +257,22 @@ class MeshRouter(val id:String,private val pin:String,private val key:String,
         }
         if(pos==p.route.lastIndex && p.kind=="probe"){
             collision=false
-            return reply(report(p.text))
+            return reply(if(p.desk.isEmpty())report(p.text) else desktopReport(p))
         }
         if(paused)return error('P')
         if(pos==p.route.lastIndex){
             if(p.kind=="pull"){
+                if(p.desk.isNotEmpty()){
+                    val d=pickup(p.desk)?:return error('R')
+                    if(d.via=="Bluetooth" && 'w' in p.radios || d.via=="Wi-Fi" && 'b' in p.radios)return error('R')
+                    if(collected.size>=80)collected.clear()
+                    collected[p.desk+"|"+d.mid]=(p.labels.dropLast(1)+localName).reversed().joinToString(" → ")+" · "+transport(p,via,true)
+                    return reply("Q|"+d.mid+"|"+encoded(d.wire))
+                }
                 val q=pending?:return error('R')
                 return reply("Q|"+q.first+"|"+encoded(q.second))
             }
-            val path=if(direct)(p.labels.dropLast(1)+localName).joinToString(" → ")+" · "+via else p.labels.joinToString(" → ")
+            val path=(if(direct)p.labels.dropLast(1)+localName else p.labels).joinToString(" → ")+" · "+transport(p,via)
             if(!acceptWire(p.id,p.text,path))return error('K')
             log("$via  ·  $path  ·  receipt sent")
             return reply("D")
