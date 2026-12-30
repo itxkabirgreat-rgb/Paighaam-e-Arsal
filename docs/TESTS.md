@@ -22,7 +22,7 @@ To exercise the browser with six simulated phones, install Playwright separately
 The classroom APK was compiled with Kotlin 2.0.21 and Android SDK 35, packaged with AAPT2, D8 and zipalign and verified with apksigner (v2 and v3). No physical radios were connected for these checks. The following optional tests use the Kotlin compiler, JDK 17, a local org.json 20240303 JAR named json.jar and Node.js 22+. Run from the project root with TCP and UDP 43619 free.
 
 ```powershell
-kotlinc android/app/src/main/java/edu/paighaam/Network.kt android/app/src/main/java/edu/paighaam/MeshProtocol.kt android/app/src/main/java/edu/paighaam/MeshLan.kt android/app/src/main/java/edu/paighaam/Routes.kt android/app/src/main/java/edu/paighaam/Mailbox.kt android/app/src/main/java/edu/paighaam/Online.kt tests/DeliveryCheck.kt tests/OnlineCheck.kt tests/MeshCheck.kt tests/PhoneCheck.kt tests/LanCheck.kt tests/EncryptionCheck.kt -cp json.jar -include-runtime -d mesh-checks.jar
+kotlinc android/app/src/main/java/edu/paighaam/Network.kt android/app/src/main/java/edu/paighaam/MeshProtocol.kt android/app/src/main/java/edu/paighaam/MeshLan.kt android/app/src/main/java/edu/paighaam/Routes.kt android/app/src/main/java/edu/paighaam/Mailbox.kt android/app/src/main/java/edu/paighaam/Online.kt android/app/src/main/java/edu/paighaam/Monitor.kt tests/MonitorCheck.kt tests/DeliveryCheck.kt tests/OnlineCheck.kt tests/MeshCheck.kt tests/PhoneCheck.kt tests/LanCheck.kt tests/EncryptionCheck.kt -cp json.jar -include-runtime -d mesh-checks.jar
 python tests/mesh_bridge.py "mesh-checks.jar;json.jar"
 python tests/lan_check.py "mesh-checks.jar;json.jar"
 java -cp "mesh-checks.jar;json.jar" edu.paighaam.EncryptionCheckKt $(node tests/encrypt.js)
@@ -36,6 +36,7 @@ Run the following with the same JARs and Node.js 24. The phone test checks a Blu
 
 ```powershell
 java -cp "mesh-checks.jar;json.jar" edu.paighaam.DeliveryCheckKt
+java -cp "mesh-checks.jar;json.jar" edu.paighaam.MonitorCheckKt
 node tests/check_relay.mjs
 node relay/server.mjs
 ```
@@ -49,6 +50,11 @@ python tests/check_online.py "mesh-checks.jar;json.jar"
 This test passes synthetic encrypted traffic between the real desktop page and the Kotlin online client through the worker, with the phone HTTP exchange provided by the test harness. It checks key isolation, a failed send, browser reload, a lost acknowledgement, retries, replies and clearing received text. It uses localhost by default. To explicitly test a deployment, set **PAIGHAAM_RELAY** to its full HTTPS sync URL first. Stop the local server with Ctrl+C.
 
 ## Physical device checklist
+
+- Check that one laptop appears with multiple transports, even after switching the connection. Send to it from Android and compare the receipt with the incoming message on Windows. Verify that another laptop in the room does not collect the message.
+- Enable **Offline test** on all devices. Select Bluetooth only. Disable the receiving radio, send once and restore it. Check **Signals**, **Map** and the log. Test the same flow over local Wi-Fi and again with a joined hotspot. Compare the access point reading on the client with the report shown on Windows.
+- Use a 15-minute signal window for a longer run. Inspect a live sample, a missed check and the next recovery. Timestamps and measured values should reflect actual radio and network reports. Run this on each target phone. The JVM tests cover logic and data retention with synthetic samples and virtual radios.
+
 
 - Run the different-network test in README.md. Use **Internet only** for one message to rule out nearby Bluetooth. Then choose Automatic, interrupt all sender connections, send once and reconnect. Check that one copy arrives. Repeat with a restart and the original room credentials.
 - Test a three-phone local relay with Windows closed. Verify both hops on the receipt. For a cancellation test, disconnect before submitting, stop retries and reconnect.

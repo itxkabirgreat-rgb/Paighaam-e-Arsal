@@ -1,43 +1,46 @@
-Paighaam-e-Arsal  |  v7.0
+Paighaam-e-Arsal   |   v8.0
 
-ONE ROOM ON DIFFERENT NETWORKS
+SETUP
 
-1. Close the old launcher. Extract the whole new ZIP. On Windows 11, double-click
-   Start-Paighaam.bat. Keep the terminal open. First setup needs Python 3.11+
-   and internet. Use the page it opens on 127.0.0.1, then Device map > My phones.
-2. On both Android phones open install/Paighaam-e-Arsal-v7.0.apk. Choose Update
-   or Install. In Paighaam Mesh choose different names and Automatic.
-3. Pick ONE eight-digit code. Use the same code everywhere. On the laptop tick
-   Internet relay, open Room key and press Generate ONCE. Use Copy key to share
-   it privately. Keep the code and key somewhere safe for rejoining.
-4. On each phone tick Internet relay. Paste that same 32-character key, tap
-   Join room and allow the relevant permissions. Tap Scan on the laptop.
-   Keep Auto-refresh on and this tab visible. Watch for Internet relay available.
-5. On a phone tap Devices, then the other device's name. To reach the laptop
-   online, pick its name with Internet beside it. The local laptop scan option
-   is for nearby pickup only. On Windows choose a destination in Dispatch.
-   Leave the route on Automatic. Type a short message and send it once.
+1. Close the previous desktop launcher. Extract this whole ZIP into a new
+   folder. Double-click Start-Paighaam.bat on Windows 11. Keep the terminal
+   open. First setup needs Python 3.11+ and internet. Open the local address
+   printed in the terminal. Select Device map > My phones.
+2. On EACH Android phone, open install/Paighaam-e-Arsal-v8.0.apk and select
+   Update or Install. Open Paighaam Mesh. Choose different names.
+3. Use the same eight-digit room code on all devices. For an existing
+   protected room keep using its original shared key.
 
-TEST SAVED DRAFTS
+FIRST DEMO   |   BLUETOOTH WITHOUT INTERNET
 
-1. Start with two phones that can see each other. Turn off Wi-Fi, Bluetooth
-   and mobile data on the sending phone. Keep the room open.
-2. Select the previous recipient under Messages and send a short text.
-   Check Saved drafts. If a local link was cached, let the attempt time out.
-3. Turn mobile data back on. Leave the receiver online. Do not press Send
-   again. The draft disappears after the receiver confirms it. Stop retries
-   cancels further attempts. A packet already in transit can still arrive.
+1. On both phones select Bluetooth and Offline test before joining. For a
+   fresh test, leave the key empty on every device. Tap Join room and allow
+   Nearby devices. Keep the phones close together. On Windows check Offline
+   test, enter the same code and select Scan. Keep Auto-refresh on.
+2. On a phone go to Devices. Pick the other phone. Type a message and press
+   Send message once. The same chat card updates with the confirmed route,
+   transport, time taken and receipt. Try sending to the laptop too.
+3. Open Map to see local links. Tap a node to choose the recipient.
+   In Signals select a Bluetooth peer. Move the phones farther apart.
+   Select 1, 5 or 15 minutes and touch the graph for the exact reading.
+4. Turn off Bluetooth on the receiver. Allow time for a failed check.
+   Send a second message. It stays in Saved drafts. Turn Bluetooth back on.
+   Keep the room open and watch the receipt arrive after discovery recovers.
+5. For red links, check the reason on the laptop and the Log tab on Android.
+   A Bluetooth failure can occur while another connection still works.
 
-LOCAL DEMO
+SECOND DEMO   |   WI-FI, HOTSPOT AND MOBILE DATA
 
-Internet relay can stay off. For local-only rooms use the same room code
-and either leave the key blank on all devices or use the same key everywhere.
-Use nearby Bluetooth or the same private Wi-Fi. To demonstrate three phones,
-set the sender to Bluetooth, the middle to Automatic and the last to Wi-Fi.
-Put the last two on the same LAN. Tap the last phone on the sender after
-the middle has reported its neighbors. Leave the message route on Automatic.
+1. Leave the test room and choose Automatic. For a purely local test use
+   one shared private Wi-Fi network. If you JOIN a phone hotspot, tick the
+   hotspot label on the joining device. It uses the connected Wi-Fi reading.
+2. For different networks, turn Offline test off and enable Internet relay
+   on every participating device. Generate ONE room key, copy it privately,
+   and enter the same 32 hex characters and eight digits everywhere.
+3. Join on the phones. Press Scan on Windows. Pick the laptop by name.
+   Automatic tries nearby routes before internet. Use Internet to force it.
 
-Leave room pauses retries. Rejoin with the same details to resume. On Windows
-use the same browser profile, local address and port. Avoid private browsing.
-The simulator and Start-Simulator.html are for practice only.
-See README.md and docs/TESTS.md for details and troubleshooting.
+Keep the desktop tab visible. A local laptop reply waits for Scan or
+Auto-refresh. Use the same browser, profile and port to retain its identity.
+The website simulator is for practice. For real phones use the local launcher.
+Full setup, limitations and testing steps are in README.md and docs/TESTS.md.

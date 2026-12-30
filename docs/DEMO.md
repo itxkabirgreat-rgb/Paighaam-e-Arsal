@@ -28,6 +28,13 @@ Open **Start-Simulator.html → Guided build → Start guided build**. The exerc
 
 For another example, finish the exercise and click the weight **2** between A and B. Change it to **9**. The minimum cost becomes **11**. Two routes now tie, A → D → G and A → C → F → G. Undo the edit before repeating the demo.
 
+## Real-device demonstration
+
+1. Enable **Offline test** on all devices. Join the phones with Bluetooth selected. Scan on the laptop and use Bluetooth only for the message.
+2. Show **Map**, then **Signals**. Explain that −48 dBm has weight 3, while −60 dBm has weight 5. The readings come from the receiver.
+3. Switch off Bluetooth on the destination, press **Send** once, then restore Bluetooth. Find the saved message and show its updated receipt. The elapsed time includes the outage.
+4. For a second demonstration, leave the rooms, enable the internet relay using one shared key and join again on different networks. A matching laptop ID keeps the local and internet paths under the same name.
+
 ## Optional Bluetooth example in Device map
 
 1. Choose **Simulation**. The laptop can reach Receiver through Relay. The two links cost 2 + 3 = 5.
