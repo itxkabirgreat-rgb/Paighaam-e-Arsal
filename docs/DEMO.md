@@ -30,11 +30,11 @@ For another example, finish the exercise and click the weight **2** between A an
 
 ## Optional Bluetooth example in Device map
 
-1. Open **Simulation**. “A is the laptop. B forwards to C. The first hop costs 2 points and the next costs 3. The total is 5.”
-2. Turn on **Direct BLE**. “The direct link costs 7. Two short links still win.” Turn on **B at 10%**. “To preserve B’s battery the relay now costs 14 in total. Direct wins at 7.”
-3. Turn on **Laptop Wi-Fi**. “C is reachable on the same LAN for 1 point.” Click **Compare paths**.
-4. Reset. Choose **Disconnect B…**, select a reason and confirm. Show the timestamp, then reconnect B. “In a real outage we can prove a pause if B answers. Silence only tells us that we lost contact.”
-5. With physical phones, use **My phones**, **Via B**, then **Automatic**. Show C’s message ID and the matching laptop receipt. Live link scores vary with signal strength.
+1. Choose **Simulation**. The laptop can reach Receiver through Relay. The two links cost 2 + 3 = 5.
+2. Enable **Direct Bluetooth**. The direct link costs 7. Turn on **Relay at 10%**. With battery protection the relay route now costs 14 and direct wins at 7.
+3. Turn on **Laptop Wi-Fi**. The direct link costs 1. Click **Compare paths** and explain the scores.
+4. **Reset demo**. Click **Disconnect Relay**, select a reason and confirm. Reconnect the phone. Add a new device using your own name and a weight. Try the same name again to show the error.
+5. For real phones, open **My phones**, scan and select a destination. Pick an available relay by name. Show the phone message and the matching receipt. Change **Device status → Set for all…** to switch transports. A Wi-Fi-only path in this mode requires a direct LAN connection.
 
 ## Demonstrate the two original diagrams
 

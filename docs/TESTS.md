@@ -13,9 +13,11 @@ The simulator tests compare Python and browser route costs for all 128 online an
 
 The presentation tests in **tests/check_experiments.js** compare both algorithms with exhaustive simple-path results on 200 seeded graphs. They check alternate routes and the result of every suggested relay and link outage, including disconnected devices. The fixed examples cover tied paths, the absence of an alternative, weighted packet progress and the order of Dijkstra visits. The test also verifies that the drill does not modify the input graph.
 
-## Phase 2 checks
+## Device map checks
 
-Run the Python test command below. The additional 11 tests include 288 comparisons of the Python and browser route choices, pause detection, BLE chunks, duplicate letters, retries, the local HTTP endpoint and room-specific discovery. Radio behavior is substituted for these tests.
+The Python suite covers automatic routing, choice of relay, four dual-radio phones, per-device preferences, case and Unicode name collisions, repeated scans, pause detection, Bluetooth paging, retries, receipt checks, the HTTP endpoint and room discovery. It substitutes simulated radios. Run the commands above.
+
+To exercise the browser with six simulated phones, install Playwright separately with `python -m pip install playwright` and `python -m playwright install chromium`, then run `python tests/check_device_map.py`. This optional test starts a temporary localhost server and needs no phone permissions.
 
 The classroom APK was compiled with Kotlin 2.0.21 and Android SDK 35, packaged with AAPT2, D8 and zipalign and verified with apksigner (v2 and v3). No physical radios were connected for these checks. The following optional tests use the Kotlin compiler, JDK 17, a local org.json 20240303 JAR named json.jar and Node.js 22+. Run from the project root with TCP and UDP 43619 free.
 
@@ -28,13 +30,13 @@ java -cp "mesh-checks.jar;json.jar" edu.paighaam.EncryptionCheckKt $(node tests/
 
 The first check replaces Bluetooth with a pipe and processes packets with real Kotlin relay instances. The second uses real TCP and UDP sockets confined to loopback. The third passes browser ciphertext to the Android inbox. All three leave physical hardware testing open.
 
-## Physical Phase 2 checklist
+## Physical device checklist
 
-- Start C with Wi-Fi and BLE, B with only BLE, and the laptop with BLE. Confirm B can see C and that a scan finds both phones.
-- Send to C using Via B. Confirm that B logs forwarding, C shows the right text once and the same six-character receipt suffix appears on A and C.
-- Pause B from the Android app, scan and check the reason. Resume B. Try a full stop to compare an unreported outage. Allow about 14 seconds for old beacons to expire, then scan again.
-- Restore the laptop’s private Wi-Fi link to C. Scan and compare paths in Automatic mode. Confirm the actual receipt shows LAN.
-- Send an SOS drill using sample data and compare the laptop’s result with each active phone.
+- Use matching desktop and phone builds. Join with different names and the same code. Confirm that the map updates on each scan. Rename a phone to match another, scan, then correct the name and scan again.
+- Put four phones on Automatic with both radios available. Use **Set for all…** to choose Bluetooth, then Wi-Fi. Send to each and compare the transport on each receipt. Mix the settings and try a route that the selection disallows.
+- Leave Bluetooth on and turn off laptop Wi-Fi. Pick a destination and a named relay. Confirm that the relay logs forwarding, the receiver displays the text once and the ID suffix matches. Send a reply and wait for two scans.
+- Pause a relay and scan. Resume and repeat. Close the app on that phone to compare an unreported outage. Allow about 14 seconds for stale beacons to expire.
+- Restore the private LAN, scan, choose Automatic and compare paths. Run an SOS drill with sample text and check each reachable phone separately.
 
 ## Original Studio checks
 
@@ -44,7 +46,7 @@ From the project root, run the following with Python 3.11 or newer.
 python -m unittest discover -s tests -v
 ```
 
-The original 25 tests cover every switch combination, shortest paths, invalid inputs, fragment size, Unicode, delivery receipts, direct fallback, basic local HTTP request checks, video seeking, and a browser-style POST through the Python application to a real loopback TCP receiver.
+The original checks cover every switch combination, shortest paths, invalid inputs, fragment size, Unicode, delivery receipts, direct fallback, basic local HTTP request checks, video seeking, and a browser-style POST through the Python application to a real loopback TCP receiver.
 
 The new tests also exercise critical nodes, bridges, isolated groups, editable costs, the authenticated graph endpoint and 120 seeded networks. With Node.js available, the last test compares the Python and browser implementations and checks SOS ordering. Run `python tests/check_ports.py` separately with port 8765 initially free for the normal, occupied and simulated Windows denial cases.
 
@@ -63,7 +65,7 @@ The first check exercises reassembly, TCP forwarding, rejection, duplicate suppr
 
 The third check uses the same encryption function as the browser via Node.js 24. Kotlin decrypts a Unicode message, prevents duplicate display, rejects a changed ID and rejects a plain message in a keyed session. Test keys are synthetic and never used by the app.
 
-Browser checks covered all ten pages, the two route diagrams, switching off B during a send, complete outage and retry, direct Wi-Fi with the relay off, graph editing and undo, copying the disconnected mesh into the arena, removing D to split the graph, SOS priority and duplicate rejection, history playback, and the main diagrams at a 385-pixel viewport. The hosted preview disables hardware sending.
+The desktop browser check used six simulated phones, a named relay, duplicate names, radio changes, an incoming reply and a narrow mobile layout. Physical radio tests remain separate.
 
 ## Optional Original relay rehearsal
 
